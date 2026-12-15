@@ -11,8 +11,8 @@ Grounded in official Android Room & Offline-First docs (`developer.android.com/t
 
 - **KSP Codegen:** Use `ksp(libs.androidx.room.compiler)` (never `kapt`). Set `exportSchema = true` and configure `ksp { arg("room.schemaLocation", "$projectDir/schemas") }` so schema JSONs are versioned and testable.
 - **Required Entities & Indices (`harness.md`):**
-  - Tables: `campaigns`, `leads`, `scheduled_calls`, `pending_call_logs`, `pending_recordings`.
-  - `leads`: add composite index on `(assigned_agent_id, campaign_id, lead_status)` and index on `(phone_number)`.
+  - Tables (see `harness.md` Pass 0.1.3): `leads`, `lead_statuses`, `procedure_categories`, `countries`, `pending_call_logs`, plus shells `scheduled_calls` and `pending_recordings`. No `campaigns` table (Dump 1 replaces campaigns).
+  - `leads`: add composite index on `(lead_owner_id, lead_status_id)` and indices on `(phone_last10)` and `(followup_date)`.
   - `pending_call_logs`: enforce a **unique index** on `client_call_uuid` so retries and batch syncs never duplicate records.
 - **Key Types (live CRM contract):** server primary keys are `Long` (CRM integer IDs: `lead.id`, `call_log_id`, `lead_status.id`). Only `client_call_uuid` is a client-generated `String` UUID. Store `lead_status_id` + cached `lead_status_name` rather than a hardcoded enum (statuses are a server master list from `GET /leads/lead-statuses`).
 - **Masked PII:** never persist a masked `mobile` as a dialable `phone_number`; store a `isPhoneMasked` flag (gap G-03).

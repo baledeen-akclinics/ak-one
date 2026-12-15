@@ -102,11 +102,11 @@ Server rules: follow-up must be **10:00–19:00** and ≤ status `max_followup_d
 | G-03 | Pass 1.2/1.3 | **Unmasked dialable phone** for assigned leads (`leads.view-phone` for agents, or a dedicated dial endpoint) | Masked by default |
 | G-04 | Pass 0.2 | Runtime config (`idle_timeout_seconds`, `heartbeat_interval_seconds`, `default_scheduler_delay_minutes`, calling hours) — proposed in `GET /users/me` | Missing on `/auth/me` |
 | G-05 | Pass 0.2 | Device binding (`device_id` on login / `X-Device-Id`), `team_id`, `team_name`, `assigned_sim_number` on user | Missing |
-| G-06 | Pass 1.1 | Campaigns (`GET /campaigns`, `/campaigns/{id}/leads`) — or confirmation that **Dump 1 replaces campaigns** | Missing |
-| G-07 | Pass 1.1/1.2 | Lead detail by id (`GET /leads/{id}`), update (`PUT`), soft-delete (`DELETE`), create for unknown inbound caller (`POST /leads`) | Missing (only lookup-by-phone) |
+| G-06 | Pass 1.1 | Campaigns (`GET /campaigns`, `/campaigns/{id}/leads`) | **Closed 2026-12-15:** Swagger confirmed complete; Today Calling Dump 1 is the agent list (no campaigns) |
+| G-07 | Pass 1.1/1.2 | Create lead for unknown inbound caller (`POST /leads`); optional `GET /leads/{id}` | Partial: detail via `leads/lookup`; status/follow-up updates via `POST leads/{lead}/call-logs`; create still missing |
 | G-08 | Pass 1.2 | Typed schema for call-log history items (`call_logs[]` is untyped `{}`) | Partial |
 | G-09 | Pass 2.1 | Call-log **idempotency key** (`client_call_uuid`), `direction`, `dial_trigger`, `started_at`, `ended_at`, `is_connected`, `duration_seconds`; **batch** endpoint; disposition/notes update on existing log (`PUT /calls/{id}`); logging of **unknown-number** calls (no lead id) | Partial (`POST /leads/{lead}/call-logs` only) |
-| G-10 | Pass 2.1 | Mapping: harness dispositions (`INTERESTED, CALLBACK_LATER, ONBOARDED, NO_RESPONSE, NOT_INTERESTED`), `lead_tier HIGH_VALUE`, `is_onboarded`, `deal_value` ↔ CRM grades / `potential` / `is_interested` / `expected_patient_budget` | Missing (business mapping) |
+| G-10 | Pass 2.1 | Enum values for `cost_given_to_lead`, `is_kd_case`, `potential`, `is_interested`, `appointment_status`; KPI definitions of **Onboarded** and **High-Value** in CRM terms (grade / `potential` / `expected_patient_budget`). The disposition UI uses CRM grades directly (decided) | Missing (enums + KPI definitions) |
 | G-11 | Pass 2.2 | Recording upload `POST /calls/{id}/recording` with `safe_to_delete_local`, and admin `DELETE` | Missing |
 | G-12 | Pass 3.x | Scheduler queue CRUD (`/scheduler/queue`) — backlog + missed incoming + requested callbacks | Missing |
 | G-13 | Pass 4.x | `PUT /agents/status`, `GET /agents/live-status`, WebSocket (`PING/PONG`, `AGENT_STATUS_*`, `QUEUE_SYNC_REQUIRED`, `ERROR`) | Missing |

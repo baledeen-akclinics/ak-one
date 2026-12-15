@@ -45,6 +45,7 @@ Any AI agent executing tasks from this document **MUST** obey the following non-
 | 2026-12-15 | Secure storage = **Jetpack DataStore + Google Tink AEAD** (AES-256-GCM keyset wrapped by an Android Keystore master key) behind `SecureSessionManager`. `EncryptedSharedPreferences` (deprecated) is **not** used. |
 | 2026-12-15 | Approved additions: `kotlinx-collections-immutable` (guardrail §7.2) and core library desugaring (`desugar_jdk_libs`) for `java.time` on API 26+. |
 | 2026-12-15 | Business rules: use harness defaults (§1.4, calling window 09:30–19:30 IST, idle 300 s, next auto-call only after wrap-up) until management confirms README §8. |
+| 2026-12-15 | Swagger confirmed complete. No campaign endpoints: the agent calling list is **Today Calling — Dump 1**; lead detail = `leads/lookup`; disposition = CRM lead-status grade + `POST leads/{lead}/call-logs`, submitted once after the post-call form. Local schemas (`README_Backend.md`, Room plan §Pass 0.1.3) are aligned to the live API. |
 | 2026-12-15 | Dev-doc git hooks enabled per clone via `git config core.hooksPath .githooks`. |
 
 ---
@@ -87,13 +88,13 @@ com.akclinics.dialer/
 ├── data/
 │   ├── local/
 │   │   ├── DialerDatabase.kt
-│   │   ├── entity/                     # CampaignEntity, LeadEntity, ScheduledCallEntity,
-│   │   │                               # PendingCallLogEntity, PendingRecordingEntity
-│   │   └── dao/                        # CampaignDao, LeadDao, SchedulerDao, CallLogDao, RecordingDao
+│   │   ├── entity/                     # LeadEntity, LeadStatusEntity, ProcedureCategoryEntity, CountryEntity,
+│   │   │                               # ScheduledCallEntity, PendingCallLogEntity, PendingRecordingEntity
+│   │   └── dao/                        # LeadDao, MasterDataDao, SchedulerDao, CallLogDao, RecordingDao
 │   ├── remote/
-│   │   ├── api/                        # AuthApi, CampaignApi, LeadApi, SchedulerApi,
-│   │   │                               # CallApi, AgentStatusApi, PerformanceApi
-│   │   ├── dto/                        # Exact JSON DTOs matching backend spec
+│   │   ├── api/                        # AuthApi, LeadApi, MasterDataApi (live);
+│   │   │                               # SchedulerApi, CallApi, AgentStatusApi, PerformanceApi (PENDING)
+│   │   ├── dto/                        # Exact JSON DTOs matching CRM_API_v1.md (ApiEnvelope<T>)
 │   │   └── ws/                         # WsEnvelope, WsDtos, DialerWebSocketManager
 │   └── repository/                     # Concrete Repository implementations
 ├── domain/
@@ -123,7 +124,7 @@ com.akclinics.dialer/
 │   ├── MainActivity.kt                 # Single Activity + dispatchTouchEvent hook
 │   ├── navigation/                     # AppNavHost, RoleBasedBottomBar, Routes
 │   ├── auth/                           # LoginScreen, PermissionOnboardingScreen
-│   ├── campaigns/                      # CampaignListScreen, LeadListScreen, LeadDetailScreen
+│   ├── leads/                          # TodayCallingScreen, LeadLookupScreen, LeadDetailScreen
 │   ├── disposition/                    # PostCallDispositionBottomSheet
 │   ├── scheduler/                      # SchedulerQueueScreen
 │   ├── livestatus/                     # TeamLiveStatusScreen (TL/Supervisor/Admin)
@@ -185,8 +186,15 @@ com.akclinics.dialer/
 
 #### Feature 0.1.3: Room Database Foundation
 * **Sub-Components:**
-  * Create `DialerDatabase` (`version = 1`, `exportSchema = true`) with initial table shells/entities for `campaigns`, `leads`, `scheduled_calls`, `pending_call_logs`, and `pending_recordings`. Server identifiers are `Long` (CRM integer IDs); `client_call_uuid` remains a client-generated `String` UUID. `campaigns` is a shell only until gap G-06 is resolved.
-  * Add indices: `(assigned_agent_id, campaign_id, lead_status)` and `(phone_number)` on `leads`; unique index on `client_call_uuid` in `pending_call_logs`.
+  * Create `DialerDatabase` (`version = 1`, `exportSchema = true`). The tables mirror the live CRM API (`README_Backend.md` Part A). Server IDs are `Long`; `client_call_uuid` is a client `String` UUID:
+    * `leads` — `id` PK, `name`, `mobile`, `mobile_country_code`, `is_phone_masked`, `phone_last10` (derived), `alternate_mobile`, `alternate_mobile_country_code`, `email`, `gender`, `city`, `lead_status_id`, `lead_status_name`, `lead_stage_id`, `lead_stage_name`, `lead_owner_id`, `lead_owner_name`, `procedure_category_id`, `procedure_category_name`, `lead_source`, `followup_date`, `created_at`, `called_today`, `today_call_status`, `description`, `in_dump1` (bool), `local_dirty` (bool), `cached_at`.
+    * `lead_statuses` — `id` PK, `name`, `color`, `is_lost`, `max_followup_days`, `followup_locked_to_appointment`, `sort_index`.
+    * `procedure_categories` — `id` PK, `name`.
+    * `countries` — `country_code` PK, `name`, `max_phone_length`.
+    * `pending_call_logs` — `client_call_uuid` (unique), `lead_id` (nullable), `phone_number`, `direction`, `dial_trigger`, `connection_status`, `duration_seconds`, `started_at`, `ended_at`, the CRM form fields (`call_summary`, `lead_status_id`, `followup_date`, `procedure_category_id`, `extra_fields_json` for the Grade 6C / questionnaire fields), `wrap_up_state` (`AWAITING_FORM | SUBMITTED | SKIPPED`), `sync_status` (`PENDING | IN_FLIGHT | SYNCED | NEEDS_RECONCILIATION | FAILED`), `server_call_log_id`.
+    * `pending_recordings` and `scheduled_calls` — table shells only (their endpoints are PENDING: G-11, G-12).
+    * No `campaigns` table: the agent's calling list is Today Calling Dump 1 (decision 2026-12-15).
+  * Add indices: on `leads`, `(lead_owner_id, lead_status_id)`, `(phone_last10)` and `(followup_date)`; on `pending_call_logs`, a unique index on `client_call_uuid` plus `(sync_status)`.
 
 #### Feature 0.1.4: Design System (`AKClinicsTheme`)
 * **Sub-Components:**
@@ -228,8 +236,9 @@ com.akclinics.dialer/
   * Built with Navigation 3: top-level `NavKey` back stacks per tab (`multiple-backstacks` recipe) and logged-in vs. anonymous routing (`conditional` recipe).
   * `UserRole` is **derived** in a pure domain mapper from `AuthUser.roles[]` / `permissions[]` / `is_super_admin` (`is_super_admin` ⇒ `ADMIN`). The exact role strings / permission names are PENDING (gap G-02); until confirmed, unknown roles fall back to the least-privileged `AGENT` shell.
   * Dynamically constructs bottom navigation tabs based on `UserRole`:
-    * `AGENT`: **Campaigns**, **Queue**, **Performance**, **Settings**.
-    * `TEAM_LEADER` / `SUPERVISOR` / `ADMIN`: **Live Board**, **Team KPIs**, **Campaigns** *(optional read/call)*, **Settings**.
+    * `AGENT`: **Today Calling** (Dump 1), **Queue**, **Performance**, **Settings**.
+    * `TEAM_LEADER` / `SUPERVISOR` / `ADMIN`: **Live Board**, **Team KPIs**, **Today Calling** *(owner filter; read/call)*, **Settings**.
+    * Tabs whose backend is PENDING (Queue, Performance, Live Board, Team KPIs, Recordings) render a "Coming soon" placeholder until their gap closes.
     * `QA`: **Recordings / Audit**, **Team KPIs**, **Settings**.
   * Implements Logout (`POST /auth/logout`): stops `CallMonitorService`, closes WebSocket, cancels scheduled alarms, clears `SecureSessionManager` + Room tables, and navigates to `LoginScreen`. Local cleanup runs even if the logout request fails (token may already be revoked). **Warn and block logout while un-synced call logs/recordings exist**, offering Force Sync first.
 
@@ -238,65 +247,65 @@ com.akclinics.dialer/
 
 ---
 
-# PHASE 1: Campaigns, Customer Lists & One-Tap SIM Auto-Dialer
-**Goal:** Enable agents to view CRM-synced campaign lists offline-first, inspect patient details, initiate one-tap calls on the locked company SIM, and reliably capture call lifecycle states & exact `CallLog.Calls` talk duration.
+# PHASE 1: Today Calling List, Lead Lookup & One-Tap SIM Auto-Dialer
+**Goal:** Enable agents to view their CRM "Today Calling — Dump 1" list offline-first, look up and inspect patient details and history, initiate one-tap calls on the locked company SIM, and reliably capture call lifecycle states & exact `CallLog.Calls` talk duration.
 
 ---
 
-### Pass 1.1 — Campaign & Lead Data Layer (Offline-First Repository)
+### Pass 1.1 — Lead Data Layer & Masters (Offline-First Repository)
 **Modules Covered:** `data/local`, `data/remote`, `data/repository`
 
-#### Feature 1.1.1: API & DTO Contracts
-* Implement `CampaignApi` & `LeadApi` matching exact backend contracts:
-  * `GET /campaigns?status=ACTIVE`
-  * `GET /campaigns/{campaignId}/leads?status=&tier=&search=&page=&limit=`
-  * `GET /leads/{leadId}`
-  * `POST /leads`
-  * `PUT /leads/{leadId}`
-  * `DELETE /leads/{leadId}`
+#### Feature 1.1.1: API & DTO Contracts (live — `CRM_API_v1.md` §3.2–3.3)
+* `LeadApi`:
+  * `GET leads/today-calling/dump-1?page=&per_page=&lead_status_id=&procedure_category_id=&call_status=&sort_by=&followup_date_from=&followup_date_to=&created_at_from=&created_at_to=&phone=&q=&lead_owner_id=` → `Dump1LeadItem` + `meta`
+  * `GET leads/lookup?phone=` (≥ 8 digits) → `LeadLookupItem` (`404` = unknown caller)
+  * `GET leads/lookup/{lead}/call-logs?page=&per_page=` → `call_logs[]` (untyped: decode as `JsonObject` and map known keys defensively; G-08)
+  * `GET leads/lead-statuses` → `LeadStatusItem[]`
+* `MasterDataApi` (public, no token): `GET procedure-categories`, `GET countries`.
+* DTO rules: decode through the `ApiEnvelope<T>` wrapper; nested `{id,name}` objects in Dump 1 and flat `*_id` / `*_name` fields in Lookup both map to **one** domain `Lead` model.
 
 #### Feature 1.1.2: Room Persistence & Repository Sync
-* `CampaignRepositoryImpl`: Exposes `Flow<List<Campaign>>` from Room; `refreshCampaigns()` fetches remote and upserts inside a Room `@Transaction`.
 * `LeadRepositoryImpl`:
-  * Exposes reactive `Flow<List<Lead>>` filtered by `campaignId`, `leadStatus`, `leadTier`, and search query (matches `full_name` or `phone_number`).
-  * Implements `findLeadByPhone(rawPhone: String): Lead?` using `PhoneNormalizer.last10Digits()` for fast inbound call lookup.
-  * Optimistically updates local Room state on `PUT /leads/{leadId}` and reverts/queues if offline.
+  * Exposes reactive `Flow<List<Lead>>` for Today Calling. Filters: `leadStatusId`, `procedureCategoryId`, `callStatus` (`connected` / `not_connected` / not called today), and search by `name` or phone.
+  * `refreshDump1()` pages through `dump-1` (`per_page = 100`) and replaces the `in_dump1` set inside one Room `@Transaction`.
+  * `findLeadByPhone(rawPhone: String): Lead?` → checks Room first (`phone_last10`), then falls back to `GET leads/lookup` when online and caches the result (`in_dump1 = false`).
+  * Masked numbers (`is_phone_masked`) are never dialable (G-03). The UI shows "Number hidden — permission `leads.view-phone` required".
+* `MasterDataRepositoryImpl`: caches `lead_statuses`, `procedure_categories` and `countries`; refreshes once per login and on pull-to-refresh.
 
 #### Pass 1.1 Definition of Done (DoD)
-* Campaign and lead lists load instantly from Room cache when offline and sync cleanly when online.
-* `findLeadByPhone()` matches `+919811223344`, `09811223344`, and `9811223344` identically.
+* The Today Calling list and masters load instantly from Room when offline and sync cleanly when online.
+* `findLeadByPhone()` matches `+919811223344`, `09811223344`, and `9811223344` identically (local), and resolves an unknown number via `leads/lookup` when online.
+* Masked-number detection is unit-tested (e.g. `98XXXXXX44`, `******3344`).
 
 ---
 
-### Pass 1.2 — Campaign, Customer List & Lead Detail Screens
-**Modules Covered:** `presentation/campaigns`
+### Pass 1.2 — Today Calling List, Lead Lookup & Lead Detail Screens
+**Modules Covered:** `presentation/leads` (replaces `presentation/campaigns`)
 
-#### Feature 1.2.1: `CampaignListScreen`
+#### Feature 1.2.1: `TodayCallingScreen` (Dump 1)
 * **Components:**
   * Top app bar showing Agent Name, Live Status Dot (wired in Phase 4), and manual Refresh button.
-  * `CampaignCard`: Displays `name`, `status` badge, `pending_leads` / `total_leads` progress bar, and `completed_leads` count.
-  * Pull-to-refresh (`PullToRefreshBox`), shimmer loading state, empty state.
-
-#### Feature 1.2.2: `LeadListScreen`
-* **Components:**
-  * Debounced ($300\text{ ms}$) Search Bar (Name or Phone).
-  * Horizontal Filter Chips: `All`, `New`, `Pending Backlog`, `Callback`, `High-Value`.
+  * Summary strip: total in list, called today, connected today, not connected (derived from `called_today` / `today_call_status`).
+  * Debounced ($300\text{ ms}$) Search Bar (name / mobile, maps to `q`).
+  * Filter chips: `All`, `Not Called Today`, `Connected`, `Not Connected`, plus a Lead Status (grade) dropdown and a Procedure Category dropdown. Sort menu uses `sort_by` (`priority` default).
   * `LeadListItemCard`:
-    * Patient `full_name`, `phone_number`, `lead_status` pill, `HIGH_VALUE` gold star badge if `lead_tier == HIGH_VALUE`, `attempt_count` indicator, `next_followup_at` formatted in IST.
-    * Primary **One-Tap Call Button** (triggers `SimDialerManager` immediately).
+    * `name`, `mobile` (or "Number hidden" if masked), a `lead_status` pill coloured from `LeadStatusItem.color`, `procedure_category`, `lead_source`, `followup_date` in IST, and a called-today badge (`today_call_status`).
+    * Primary **One-Tap Call Button** (triggers `SimDialerManager`; disabled when the number is masked).
     * Card tap navigates to `LeadDetailScreen`.
-  * Pagination footer / infinite scroll trigger for `page` & `limit`.
+  * Pull-to-refresh (`PullToRefreshBox`), paging by `page` / `per_page` with a `meta.last_page` stop, shimmer loading, empty state.
+
+#### Feature 1.2.2: `LeadLookupScreen`
+* Phone input (≥ 8 digits, validated against `countries.max_phone_length`) → `GET leads/lookup`. A match opens `LeadDetailScreen`; a `404` shows "No lead found" (creating leads is PENDING, G-07).
 
 #### Feature 1.2.3: `LeadDetailScreen`
 * **Components:**
-  * Patient Header Card (`full_name`, `phone_number`, `alternate_phone` with separate call button, `lead_tier`, `is_onboarded`, `deal_value`).
-  * Latest Notes & Follow-up Banner.
-  * Action Row: **Call Now**, **Add to Callback Queue**, **Edit Status/Notes**.
-  * Call History Timeline (from `GET /leads/{leadId}`): shows direction icon, Connected (`mm:ss`) vs. Not Connected badge, disposition tag, and timestamp.
-  * Unknown Caller Creation Flow (`CreateLeadDialog` -> `POST /leads`) for unrecognized inbound SIM calls.
+  * Patient Header Card: `name`, `mobile`, `alternate_mobile` (separate call button when `has_alternate_mobile`), `city` / `state_name`, `gender`, `lead_source_name`, `lead_owner_name`, `lead_stage_name`, `lead_status_name` pill, `procedure_category_name`.
+  * `description` and Follow-up Banner (`followup_date`).
+  * Action Row: **Call Now**, **Log Call Manually** (opens the post-call form without dialing; Phase 2). **Add to Callback Queue** stays hidden until G-12 closes.
+  * Call History Timeline (`GET leads/lookup/{lead}/call-logs`, paged): connection status, duration, summary, status and date. Map fields defensively until G-08 is typed.
 
 #### Pass 1.2 Definition of Done (DoD)
-* Agents can browse campaigns, filter/search leads, open lead history, and tap the Call button from either `LeadListScreen` or `LeadDetailScreen`.
+* Agents can browse and filter Today Calling, look up a lead by phone, open lead history, and tap Call from either `TodayCallingScreen` or `LeadDetailScreen`. Masked numbers are clearly non-dialable.
 
 ---
 
@@ -305,7 +314,7 @@ com.akclinics.dialer/
 
 #### Feature 1.3.1: `SimDialerManager`
 * **Technical Spec:**
-  * Accepts `DialRequest(leadId: String?, campaignId: String?, phoneNumber: String, dialTrigger: DialTrigger, queueItemId: String?)`.
+  * Accepts `DialRequest(leadId: Long?, phoneNumber: String, dialTrigger: DialTrigger, queueItemId: Long?)` (`DialTrigger` = `MANUAL_TAP | AUTO_SCHEDULER | INCOMING`). Rejects masked numbers.
   * Guards against concurrent calls: rejects if `ActiveCallTracker.isCallInProgress == true`.
   * Generates `clientCallUuid = UUID.randomUUID().toString()` and registers the pending outbound call context in `ActiveCallTracker` (persisted to `SharedPreferences`/Room in case of process pressure).
   * Resolves the company SIM's `PhoneAccountHandle` via `TelecomManager.callCapablePhoneAccounts` matched against `selectedSimSubscriptionId`.
@@ -352,36 +361,42 @@ com.akclinics.dialer/
 **Modules Covered:** `worker`, `presentation/disposition`, `data/local`, `data/remote`
 
 #### Feature 2.1.1: `PendingCallLogEntity` & `CallLogSyncWorker`
+* **Live contract:** `POST leads/{lead}/call-logs` (`CRM_API_v1.md` §3.2). The CRM needs the agent's form fields (`call_summary` is required), so a call log is sent **once, after the form is submitted**. There is no separate "auto-log then update" step (`PUT /calls/{id}` does not exist).
 * **Technical Spec:**
-  * On every `CompletedCallEvent`, immediately insert a `PendingCallLogEntity` into Room (`syncStatus = PENDING`, `client_call_uuid` as unique idempotency key).
-  * Enqueue `CallLogSyncWorker` (`OneTimeWorkRequest` with `NetworkType.CONNECTED`, `BackoffPolicy.EXPONENTIAL`, initial delay $15\text{ s}$).
-  * Worker Logic:
-    * Queries all `PENDING` logs from Room.
-    * If count == 1: calls `POST /calls/log`, receives `{ call_log_id, recording_upload_required }`.
-    * If count > 1: calls `POST /calls/log/batch`, marks non-failed UUIDs as `SYNCED`.
-    * Stores returned server `call_log_id` back into Room and links it to any `PendingRecordingEntity` awaiting upload.
+  * On every `CompletedCallEvent`, immediately insert a `PendingCallLogEntity` into Room (`wrap_up_state = AWAITING_FORM`, `sync_status = PENDING`, unique `client_call_uuid`) holding telephony facts: `connection_status = duration_seconds > 0 ? connected : not_connected`, `duration_seconds`, `started_at`, `ended_at`, `direction`, `dial_trigger`.
+  * When the form is submitted, store the form fields on the same row (`wrap_up_state = SUBMITTED`) and enqueue `CallLogSyncWorker` (unique work, `NetworkType.CONNECTED`, `BackoffPolicy.EXPONENTIAL`).
+  * Worker Logic (one request per log; batch is PENDING, G-09):
+    * Picks `SUBMITTED` + `PENDING` rows with a non-null `lead_id`, oldest first, and marks each `IN_FLIGHT` before sending.
+    * Sends `connection_status`, `call_summary`, `call_duration` (whole seconds), `lead_status`, `followup_date`, `procedure_category_id`, plus the optional Grade 6C / questionnaire fields.
+    * On `2xx` with `status == true`: marks the row `SYNCED`, stores `call_log_id`, and upserts the returned `lead` into Room.
+    * On `422`: marks `FAILED` and surfaces the field errors so the agent can fix and resubmit the form.
+    * On an unknown outcome (timeout after the body was sent): marks `NEEDS_RECONCILIATION`, never auto-resends (no server idempotency yet, G-09), and shows the row in `SettingsHealthScreen` for manual check.
+    * Calls from unknown numbers (`lead_id == null`) stay local until G-07 / G-09 provide an endpoint.
+  * Agent-skipped forms (`wrap_up_state = SKIPPED`) are reminded after the shift. Without a required `call_summary` they are never sent with fabricated text.
 
 #### Feature 2.1.2: `PostCallDispositionBottomSheet` / Screen
 * **Trigger:** Automatically presented via `MainActivity` event channel (or high-priority post-call notification if app is backgrounded) immediately after `CompletedCallEvent` for any outbound or connected inbound call.
 * **UI Components:**
-  * Read-only Call Summary Header: Patient Name, Phone, `Connected (03:15)` or `Not Connected (00:00)`.
-  * **Disposition Chips (Mandatory):** `INTERESTED`, `CALLBACK_LATER`, `ONBOARDED`, `NO_RESPONSE`, `NOT_INTERESTED`.
-  * **Structured Patient Fields:**
-    * Patient Problem / Treatment Interest (dropdown + text input).
-    * Resolution / Next Step Sought (text input).
-  * **Conversion & High-Value Controls (shown/highlighted when `ONBOARDED` or `INTERESTED`):**
-    * Toggle: `Mark as High-Value Client` (`lead_tier = HIGH_VALUE`).
-    * Numeric Input: `Deal / Package Value (INR)` (`deal_value`).
-  * **Follow-Up Picker (shown when `CALLBACK_LATER` or `Not Connected`):**
-    * Quick chips (`+10 min`, `+2 hours`, `Tomorrow 10 AM`, `Custom Date/Time`) -> populates `next_followup_at` and optionally inserts into `POST /scheduler/queue`.
+  * Read-only Call Summary Header: Patient Name, Phone, `Connected (03:15)` or `Not Connected (00:00)`. Connection status and duration come from `CallLog` and are not editable.
+  * **Lead Status / Grade picker (CRM disposition):** options from cached `lead_statuses` (name + `color` chip). Lost statuses (`is_lost`) are grouped separately. This replaces the proposed `INTERESTED / CALLBACK_LATER / ...` chips; any grouping of grades into those business outcomes is G-10.
+  * **Call Summary** (`call_summary`, required, multi-line).
+  * **Treatment Interest** (`procedure_category_id`, dropdown from `procedure_categories`; shown for connected calls).
+  * **Follow-Up Picker** (`followup_date`):
+    * Allowed times are **10:00–19:00 IST** only, and no later than `max_followup_days` of the selected status.
+    * Hidden or optional for `is_lost` statuses. When `followup_locked_to_appointment`, it is read-only with an explanation.
+    * Quick chips (`+2 hours`, `Tomorrow 10 AM`, `Custom`) are clamped to these rules by a pure, unit-tested `FollowUpRuleEngine`.
+  * **Grade 6C (Potential) section** (connected + Potential status): `tentative_procedure_date`, `expected_procedure_date`, `expected_patient_budget` (INR) are required.
+  * Optional CRM fields (`cost_given_to_lead`, `is_kd_case`, `potential`, `is_interested`, appointment fields, questionnaire) are hidden until their enum values are documented (G-10).
+  * Client-side validation mirrors the server rules. Server `422` field errors map back onto the form.
   * **Submit Action:**
-    * Updates local Room `LeadEntity` + `PendingCallLogEntity`.
-    * Fires `PUT /calls/{callLogId}` (once `call_log_id` exists, or bundles disposition into initial `POST /calls/log` if submitted before sync completes) AND `PUT /leads/{leadId}`.
+    * Stores the form on the `PendingCallLogEntity` (`SUBMITTED`) and marks the lead `local_dirty` with the new status and follow-up (optimistic).
+    * Enqueues `CallLogSyncWorker` (Feature 2.1.1).
     * Notifies `SchedulerRuleEngine` that wrap-up is complete (unblocking Queue Item $N+1$ in Phase 3).
 
 #### Pass 2.1 Definition of Done (DoD)
-* Airplane-mode test: Making 3 offline calls saves 3 `PENDING` logs in Room; restoring network auto-syncs all 3 via `CallLogSyncWorker` with zero duplicates on retry.
-* Submitting post-call disposition updates both the call log and lead status/tier/onboarding fields cleanly.
+* Airplane-mode test: making 3 offline calls and submitting their forms saves 3 `PENDING` logs in Room. Restoring the network syncs all 3 via `CallLogSyncWorker` with no duplicates: no row is resent after a server acknowledgement, and unknown outcomes go to `NEEDS_RECONCILIATION`.
+* `FollowUpRuleEngine` unit tests cover the 10:00–19:00 window, `max_followup_days`, lost statuses and appointment-locked statuses.
+* Submitting the post-call form creates exactly one CRM call log and updates the lead status, follow-up and procedure category (verified via the returned `lead`).
 
 ---
 
@@ -507,7 +522,7 @@ com.akclinics.dialer/
   * Exponential reconnect backoff: $1\text{ s} \rightarrow 2\text{ s} \rightarrow 4\text{ s} \rightarrow 8\text{ s} \rightarrow 16\text{ s} \rightarrow \max 30\text{ s}$, plus immediate reconnect attempt when `NetworkMonitor` detects connectivity restoration.
   * Heartbeat Coroutine: emits `PING` every `heartbeatIntervalSeconds` (default `25s`) containing `current_status`, `battery_percent` (via `BatteryManager`), and `network_type` (`WIFI` / `CELLULAR`).
   * Handles `ERROR` with `code == "TOKEN_EXPIRED"` by triggering token refresh and reconnecting.
-  * Handles `QUEUE_SYNC_REQUIRED` by immediately refreshing `GET /scheduler/queue` and `GET /campaigns`.
+  * Handles `QUEUE_SYNC_REQUIRED` by immediately refreshing `GET /scheduler/queue` and Today Calling (`GET leads/today-calling/dump-1`).
 
 #### Pass 4.1 Definition of Done (DoD)
 * Socket connects, exchanges `PING`/`PONG` every 25s, auto-reconnects after airplane mode toggle, and refreshes queue on `QUEUE_SYNC_REQUIRED`.
@@ -659,7 +674,7 @@ Status legend: ✅ live in Swagger (`CRM_API_v1.md`) · 🟡 partial / live alte
 | Phase / Pass | Target Endpoints (README_Backend) | Live Contract Today (CRM API v1) | Status |
 | :--- | :--- | :--- | :--- |
 | **Phase 0 (Pass 0.2)** | `POST /auth/login`, `POST /auth/logout`, `GET /users/me` | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` | ✅ (config, team, device: ⛔ G-04/G-05; roles: ⛔ G-02) |
-| **Phase 1 (Pass 1.1–1.2)** | `GET /campaigns`, `GET /campaigns/{id}/leads`, `GET /leads/{id}`, `POST /leads`, `PUT /leads/{id}`, `DELETE /leads/{id}` | `GET /leads/today-calling/dump-1`, `GET /leads/lookup`, `GET /leads/lookup/{lead}/call-logs`, `GET /leads/lead-statuses`, `GET /procedure-categories`, `GET /countries` | 🟡 (campaigns ⛔ G-06; detail/CRUD ⛔ G-07; dialable phone ⛔ G-03) |
+| **Phase 1 (Pass 1.1–1.2)** | `GET /campaigns`, `GET /campaigns/{id}/leads`, `GET /leads/{id}`, `POST /leads`, `PUT /leads/{id}`, `DELETE /leads/{id}` | `GET /leads/today-calling/dump-1`, `GET /leads/lookup`, `GET /leads/lookup/{lead}/call-logs`, `GET /leads/lead-statuses`, `GET /procedure-categories`, `GET /countries` | 🟡 (campaigns replaced by Dump 1 — decision 2026-12-15; create lead ⛔ G-07; dialable phone ⛔ G-03) |
 | **Phase 2 (Pass 2.1–2.2)** | `POST /calls/log`, `POST /calls/log/batch`, `PUT /calls/{id}`, `POST /calls/{id}/recording`, `DELETE /calls/{id}/recording` | `POST /leads/{lead}/call-logs` | 🟡 (idempotency/batch ⛔ G-09; dispositions ⛔ G-10; recordings ⛔ G-11) |
 | **Phase 3 (Pass 3.1–3.2)** | `GET/POST/PUT/DELETE /scheduler/queue` | — | ⛔ G-12 |
 | **Phase 4 (Pass 4.1–4.3)** | `PUT /agents/status`, `GET /agents/live-status`; WS `PING`, `PONG`, `AGENT_STATUS_CHANGE`, `SUBSCRIBE_HIERARCHY_FEED`, `AGENT_STATUS_BROADCAST`, `QUEUE_SYNC_REQUIRED`, `ERROR` | — | ⛔ G-13 |

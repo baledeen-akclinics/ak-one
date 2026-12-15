@@ -47,7 +47,7 @@ presentation (Compose UI + ViewModel)  ──▶  domain (Models, UseCases, Repo
   * Compose UI **ONLY** observes an immutable `StateFlow<UiState>` and dispatches user actions (`onEvent(UiEvent)` or explicit lambda callbacks) to the `ViewModel`.
   * **NEVER** inject or call `Repository`, `Dao`, `Retrofit API`, `SharedPreferences`, or `WorkManager` directly inside a `@Composable`.
   * **NEVER** place business rules (e.g., clinic calling-hours math, scheduler chaining, phone normalization) inside Composables or `Activity`. Put them in pure, unit-testable `domain/usecase` classes.
-* **Modular Discipline:** Keep features cleanly separated by package/module (`auth`, `campaigns`, `disposition`, `scheduler`, `livestatus`, `performance`, `settings`). Features must communicate via navigation arguments/IDs or shared `domain` contracts—never by reaching into another feature's `ViewModel` or internal UI state.
+* **Modular Discipline:** Keep features cleanly separated by package/module (`auth`, `leads`, `disposition`, `scheduler`, `livestatus`, `performance`, `settings`). Features must communicate via navigation arguments/IDs or shared `domain` contracts—never by reaching into another feature's `ViewModel` or internal UI state.
 
 ---
 
@@ -303,7 +303,7 @@ buildTypes {
 ## 12. Database (Room) & Offline Sync Guardrails
 
 * **Atomic Multi-Step Writes:** Wrap any upsert/replace/delete+insert sequence inside `@Transaction`.
-* **Mandatory Indexing:** Index every foreign key and lookup column (`phone_number`, `campaign_id`, `lead_status`, unique `client_call_uuid`).
+* **Mandatory Indexing:** Index every foreign key and lookup column (`phone_last10`, `lead_owner_id`, `lead_status_id`, `followup_date`, unique `client_call_uuid`).
 * **Safe Schema Evolution:** Set `exportSchema = true` and write explicit `Migration(from, to)` objects for every version bump. **NEVER** enable `fallbackToDestructiveMigration()` in `prod` (wipes unsynced offline call logs and recordings!).
 * **Idempotent Sync:** Every outbound call log must carry a client-generated `client_call_uuid` persisted to Room **before** enqueueing `CallLogSyncWorker`. Never mark local data synced or delete local recordings until HTTP `200 OK` confirms server persistence.
 

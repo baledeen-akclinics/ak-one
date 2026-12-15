@@ -27,7 +27,7 @@ Use the official Android skills installed in `.claude/skills/` when implementing
 | `anr-audit-and-fix` | Auditing `CallMonitorService`, `CallLogReader` (`ContentObserver`), `OemRecordingLocator` / `FileStabilityChecker`, Room queries, and `MainActivity.dispatchTouchEvent` (`UserInteractionTracker`) for main-thread blocking or ANR risks. |
 | `android-profiler` | Profiling CPU, memory, wake locks (`AlarmManager` / `CallMonitorService`), battery drain, and UI jank on target agent handsets. |
 | `edge-to-edge` | Handling system bar and IME insets across `MainActivity`, `PostCallDispositionBottomSheet`, search bars, and login/onboarding forms. |
-| `jetpack-compose-performance` | Keeping recomposition fast on `CampaignListScreen`, `LeadListScreen`, `SchedulerQueueScreen` live countdowns, and `TeamLiveStatusScreen` WebSocket updates. |
+| `jetpack-compose-performance` | Keeping recomposition fast on `TodayCallingScreen`, `LeadDetailScreen`, `SchedulerQueueScreen` live countdowns, and `TeamLiveStatusScreen` WebSocket updates. |
 | `adaptive` | Preserving UI, scroll, and `Media3 ExoPlayer` state across configuration changes and varying phone screen sizes. |
 | `navigation-3` | **The app's navigation library** (decided 2026-12-15): `NavKey` back stacks, Hilt `hiltViewModel()` entries, logged-in vs. anonymous routing, per-tab back stacks, dialogs/sheets, and role-based routing (`AppNavHost`). |
 | `navigation-event` | Implementing predictive back / `NavigationBackHandler` (e.g., guarding active post-call wrap-up and multi-tab back stacks). |

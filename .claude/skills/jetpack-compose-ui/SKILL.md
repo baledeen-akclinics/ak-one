@@ -17,15 +17,15 @@ Navigation uses **Jetpack Navigation 3** (see the `navigation-3` skill): routes 
 
 ```kotlin
 @Composable
-fun CampaignListRoute(
-    onCampaignClick: (String) -> Unit,
-    viewModel: CampaignListViewModel = hiltViewModel(),
+fun TodayCallingRoute(
+    onLeadClick: (Long) -> Unit,
+    viewModel: TodayCallingViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    CampaignListScreen(
+    TodayCallingScreen(
         uiState = uiState,
         onRefresh = viewModel::refresh,
-        onCampaignClick = onCampaignClick,
+        onLeadClick = onLeadClick,
     )
 }
 ```
@@ -45,7 +45,7 @@ fun CampaignListRoute(
 
 ## 4. Lists, Performance & Modifiers
 
-- Always supply stable, unique `key = { item -> item.id }` and `contentType = { ... }` in `LazyColumn` / `LazyRow` items (lead lists, campaign cards, live agent status boards, call history timelines).
+- Always supply stable, unique `key = { item -> item.id }` and `contentType = { ... }` in `LazyColumn` / `LazyRow` items (Today Calling lead lists, live agent status boards, call history timelines).
 - Every public composable must accept `modifier: Modifier = Modifier` as its first optional parameter, and apply it only to the root layout node.
 - Pass `Modifier` into `Scaffold` and respect `innerPadding` (plus `imePadding()` for forms/bottom sheets). See the `edge-to-edge` and `jetpack-compose-performance` skills for insets and stability details.
 
