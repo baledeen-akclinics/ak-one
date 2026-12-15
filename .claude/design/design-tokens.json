@@ -1,0 +1,32 @@
+{
+  "fontFamily": "Inter",
+  "fontWeights": [300, 400, 500, 600, 700],
+  "radius": { "control": 8, "card": 10, "lg": 16, "pill": 999 },
+  "colors": {
+    "primary": "#009EF7",
+    "primaryPressed": "#0095E8",
+    "onPrimary": "#FFFFFF",
+    "success": "#50CD89",
+    "info": "#7239EA",
+    "warning": "#FFC700",
+    "danger": "#F1416C",
+    "gray": {
+      "100": "#F9F9F9", "200": "#F4F4F4", "300": "#E1E3EA",
+      "400": "#B5B5C3", "500": "#A1A5B7", "600": "#7E8299",
+      "700": "#5E6278", "800": "#3F4254", "900": "#181C32"
+    }
+  },
+  "light": {
+    "page": "#E9ECEF",
+    "surface": "#FFFFFF",
+    "text": "#181C32",
+    "border": "#F4F4F4",
+    "divider": "#D1D5DB"
+  },
+  "dark": {
+    "page": "#151521",
+    "surface": "#1E1E2D",
+    "text": "#FFFFFF",
+    "border": "#2B2B40"
+  }
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AK Clinics design tokens: corner radii.
+  Source of truth: .claude/design/design-tokens.json ("radius").
+-->
+<resources>
+    <!-- Buttons, text fields, chips, dropdowns -->
+    <dimen name="ak_radius_control">8dp</dimen>
+    <!-- Cards, list items, banners -->
+    <dimen name="ak_radius_card">10dp</dimen>
+    <!-- Bottom sheets, dialogs, hero cards -->
+    <dimen name="ak_radius_lg">16dp</dimen>
+    <!-- Status pills, badges, avatars (fully rounded) -->
+    <dimen name="ak_radius_pill">999dp</dimen>
+</resources>

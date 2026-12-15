@@ -198,7 +198,8 @@ com.akclinics.dialer/
 
 #### Feature 0.1.4: Design System (`AKClinicsTheme`)
 * **Sub-Components:**
-  * Material 3 theme tokens (`Primary`, `Secondary`, `StatusOnlineGreen`, `StatusOnCallBlue`, `StatusIdleAmber`, `StatusOfflineGrey`, `HighValueGold`, `ErrorRed`).
+  * Tokens come **only** from `.claude/design/design-tokens.json`, already generated as resources (`res/values(-night)/colors.xml`, `res/values/dimens.xml`, `res/font/inter.xml`). Follow `.claude/design/DESIGN_SYSTEM.md` for the M3 color-role, type-scale (Inter 300–700), shape (8 / 10 / 16 / pill) and CRM lead-status color mappings.
+  * Material 3 theme tokens (`Primary`, `Secondary`, `StatusOnlineGreen` = `ak_status_online`, `StatusOnCallBlue` = `ak_status_on_call`, `StatusIdleAmber` = `ak_status_idle`, `StatusOfflineGrey` = `ak_status_offline`, `HighValueGold` = `ak_high_value`, `ErrorRed` = `ak_error`) plus `AKExtendedColors` (success, info, warning, gray scale, page, border, divider). Light and dark schemes; no dynamic color (brand colors are fixed).
   * Reusable composables: `LoadingView`, `EmptyStateView`, `ErrorRetryBanner`, `StatusPillBadge`, `ConfirmationDialog`.
 
 #### Pass 0.1 Definition of Done (DoD)
