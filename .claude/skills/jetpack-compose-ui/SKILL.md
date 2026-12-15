@@ -13,6 +13,8 @@ Split every screen into two composables:
 1. **Route / Stateful Composable:** Injects `@HiltViewModel`, collects `uiState` via `collectAsStateWithLifecycle()`, handles navigation/one-off effects, and forwards callbacks.
 2. **Stateless Content Composable:** Accepts pure `uiState` and lambda callbacks (`onCallClick: (String) -> Unit`). Easy to `@Preview` and test with `createComposeRule()`.
 
+Navigation uses **Jetpack Navigation 3** (see the `navigation-3` skill): routes are `@Serializable` `NavKey`s, the app owns the back stack (`rememberNavBackStack`), and `NavDisplay`'s `entryProvider` calls the `*Route` composable. Route composables receive navigation as lambdas (`onLeadClick: (Long) -> Unit`) — never a back stack or `NavController`. `hiltViewModel()` comes from `androidx.hilt:hilt-lifecycle-viewmodel-compose`; add `rememberViewModelStoreNavEntryDecorator()` so each entry gets its own ViewModel scope. Bottom sheets/dialogs (e.g. `PostCallDispositionBottomSheet`) use Nav3 scene strategies (`bottomsheet` / `dialog` recipes).
+
 ```kotlin
 @Composable
 fun CampaignListRoute(

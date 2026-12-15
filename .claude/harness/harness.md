@@ -10,7 +10,7 @@ Any AI agent executing tasks from this document **MUST** obey the following non-
 
 ### 0.1 Execution Discipline
 1. **Strict Pass-by-Pass Execution:** Implement **one Pass at a time** in exact sequential order (`Pass 0.1` -> `Pass 0.2` -> `Pass 1.1` ...). Do not jump ahead or scaffold future phases prematurely.
-2. **Contract Fidelity:** Use the exact REST endpoints, JSON field names, enum string values, and WebSocket event names defined in `dialer_backend_technical_spec.md`. Never rename JSON keys or invent new backend endpoints.
+2. **Contract Fidelity:** The **only consumable contract** is `.claude/backend/CRM_API_v1.md` (generated from the staging Swagger; raw snapshot in `.claude/backend/swagger/`). `.claude/backend/README_Backend.md` is the *target/proposed* contract: endpoints, fields, and WebSocket events present there but absent from `CRM_API_v1.md` are `PENDING` (see its Gap Register) — build them only behind repository interfaces and never call or invent them. Never rename JSON keys or invent new backend endpoints.
 3. **Compile & Verify Gate:** Every Pass ends with a **Definition of Done (DoD)**. A Pass is incomplete until the project compiles cleanly, unit tests for that Pass pass, and every DoD item is satisfied.
 4. **Zero Hallucinated Dependencies:** Only use libraries listed in Section 1.1. Do not add third-party dialer SDKs, VoIP/SIP SDKs, unofficial WhatsApp scrapers, or Accessibility-based audio recording hacks.
 
@@ -33,6 +33,20 @@ Any AI agent executing tasks from this document **MUST** obey the following non-
    * Agents must never see `TeamLiveStatusScreen` or `TeamPerformanceScreen`.
    * QA/TL/Supervisor audio playback must stream strictly inside the app using `Media3 ExoPlayer` with **no download, share, or export intent**.
 
+### 0.3 Decision Log (Confirmed by Product Owner)
+| Date | Decision |
+| :--- | :--- |
+| 2026-12-15 | Package / `applicationId` / `namespace` = `com.akclinics.dialer` (replaces scaffold `com.akclinics.akone`). |
+| 2026-12-15 | SDK levels: `minSdk = 26`, `targetSdk = 34`, `compileSdk = 37` (compile level dictated by locked AndroidX versions; scaffold already builds against 37). |
+| 2026-12-15 | Navigation = **Jetpack Navigation 3** (`navigation3-runtime/ui` + `lifecycle-viewmodel-navigation3`) with Hilt; replaces "Type-safe Navigation Compose". Follow the `navigation-3` skill (`modular-hilt`, `conditional`, `multiple-backstacks`, `bottomsheet` recipes). |
+| 2026-12-15 | Environments: two product flavors only — `stg` (STG) and `prod` (PROD). No `dev` flavor. |
+| 2026-12-15 | Backend contract source = staging Swagger (`CRM_API_v1.md`). Refresh token via `POST /auth/refresh` (rotation). QA role & recordings list to come from Swagger (currently gaps G-02, G-15). |
+| 2026-12-15 | No FCM / Firebase: login sends no `fcm_token` (live login body is `{email, password}` only). |
+| 2026-12-15 | Secure storage = **Jetpack DataStore + Google Tink AEAD** (AES-256-GCM keyset wrapped by an Android Keystore master key) behind `SecureSessionManager`. `EncryptedSharedPreferences` (deprecated) is **not** used. |
+| 2026-12-15 | Approved additions: `kotlinx-collections-immutable` (guardrail §7.2) and core library desugaring (`desugar_jdk_libs`) for `java.time` on API 26+. |
+| 2026-12-15 | Business rules: use harness defaults (§1.4, calling window 09:30–19:30 IST, idle 300 s, next auto-call only after wrap-up) until management confirms README §8. |
+| 2026-12-15 | Dev-doc git hooks enabled per clone via `git config core.hooksPath .githooks`. |
+
 ---
 
 ## 1. Locked Tech Stack, Project Structure & Configuration
@@ -44,14 +58,16 @@ Any AI agent executing tasks from this document **MUST** obey the following non-
 | Layer | Locked Choice | Exact Specification / Notes |
 | :--- | :--- | :--- |
 | **Language** | Kotlin `2.0+` | Coroutines + `StateFlow` / `SharedFlow` |
-| **SDK Levels** | `minSdk = 26` (Android 8.0), `targetSdk = 34` (Android 14), `compileSdk = 35` | Sideloaded enterprise APK (not Play Store distributed) |
-| **UI Toolkit** | Jetpack Compose (BOM) + Material 3 | Single-Activity (`MainActivity`), Type-safe Navigation Compose |
+| **SDK Levels** | `minSdk = 26` (Android 8.0), `targetSdk = 34` (Android 14), `compileSdk = 37` | Sideloaded enterprise APK (not Play Store distributed) |
+| **UI Toolkit** | Jetpack Compose (BOM) + Material 3 | Single-Activity (`MainActivity`), **Jetpack Navigation 3** (`NavDisplay` + `NavKey` back stacks) |
 | **Architecture** | Clean Architecture + MVVM (UDF) | `UI (Compose)` -> `ViewModel (StateFlow)` -> `UseCase / Repository` -> `Data Sources` |
-| **DI** | Dagger Hilt | `hilt-android`, `hilt-navigation-compose`, `androidx.hilt:hilt-work` |
-| **Networking (REST)** | Retrofit 2 + OkHttp 4 | `kotlinx.serialization` (`retrofit2-kotlinx-serialization-converter`) |
-| **Networking (WS)** | OkHttp 4 `WebSocket` | Managed inside a singleton `DialerWebSocketManager` |
+| **DI** | Dagger Hilt (KSP) | `hilt-android`, `androidx.hilt:hilt-lifecycle-viewmodel-compose` (`hiltViewModel()` for Nav3 entries), `androidx.hilt:hilt-work` |
+| **Networking (REST)** | Retrofit 2 + OkHttp 4 | `kotlinx.serialization` (`retrofit2-kotlinx-serialization-converter`); unwrap CRM `{status, code, message, data}` envelope |
+| **Networking (WS)** | OkHttp 4 `WebSocket` | Managed inside a singleton `DialerWebSocketManager` (endpoint PENDING — gap G-01/G-13) |
 | **Local Database** | Room `2.6+` (KSP) | Offline cache + durable outbound sync queues |
-| **Secure Storage** | `EncryptedSharedPreferences` / Tink | Access token, refresh token, user profile, selected SIM ID |
+| **Secure Storage** | Jetpack DataStore + Google Tink (`tink-android`) AEAD | Keystore-wrapped Tink keyset encrypts the serialized session (access/refresh token, user, permissions, SIM ID, config). No `EncryptedSharedPreferences`. |
+| **Immutable UI Collections** | `kotlinx-collections-immutable` | `ImmutableList` in all `@Immutable` UI state (guardrails §7.2) |
+| **Java Time Backport** | Core library desugaring (`desugar_jdk_libs`) | `java.time` APIs on `minSdk 26` edge cases |
 | **Background Sync** | AndroidX `WorkManager` | Guaranteed upload of call logs & recordings with backoff |
 | **Exact Scheduling** | `AlarmManager` (`setExactAndAllowWhileIdle`) | Two-stage countdown notification + auto-dial trigger |
 | **Audio Playback** | AndroidX `Media3 ExoPlayer` | Role-gated streaming playback of uploaded recordings |
@@ -129,7 +145,7 @@ com.akclinics.dialer/
 * **Foreground Service Declaration:**
   * `CallMonitorService` declared with `android:foregroundServiceType="phoneCall|dataSync"` and `android:exported="false"`.
 
-### 1.4 Configurable Business Constants (Overrideable via `GET /users/me`)
+### 1.4 Configurable Business Constants (Local defaults; server override PENDING — gap G-04, live `GET /auth/me` has no `config`)
 * `DEFAULT_IDLE_TIMEOUT_SECONDS = 300` (5 minutes)
 * `DEFAULT_HEARTBEAT_INTERVAL_SECONDS = 25`
 * `DEFAULT_SCHEDULER_DELAY_MINUTES = 5`
@@ -153,21 +169,23 @@ com.akclinics.dialer/
 
 #### Feature 0.1.1: Build Configuration & Environment Flavors
 * **Sub-Components:**
-  * Configure `productFlavors` (`dev`, `staging`, `prod`) with `BuildConfig.BASE_URL` and `BuildConfig.WS_URL`.
-  * Enable KSP for Room and Hilt, Kotlinx Serialization plugin, and `buildConfig = true`.
+  * Rename `namespace` / `applicationId` / source packages to `com.akclinics.dialer`; set SDK levels per §1.1.
+  * Configure `productFlavors` (`stg`, `prod`; dimension `environment`) with `BuildConfig.BASE_URL` and `BuildConfig.WS_URL`. `stg` BASE_URL = `https://staging.akclinics.com/api/v1/`; `prod` URLs and both WS URLs are PENDING (gap G-01) — keep placeholders that fail fast, never guess hosts.
+  * Enable KSP for Room and Hilt, Kotlinx Serialization plugin, core library desugaring, and `buildConfig = true`.
   * Configure `DialerApplication` implementing `Configuration.Provider` for `HiltWorkerFactory` (mandatory for `@HiltWorker`).
 
 #### Feature 0.1.2: Core Utilities & Network Layer
 * **Sub-Components:**
   * `PhoneNormalizer`: Pure Kotlin utility normalizing Indian/international inputs (strips spaces, dashes, brackets; converts 10-digit numbers to `+91XXXXXXXXXX`; exposes `last10Digits(phone: String)` for fuzzy OEM filename & CallLog matching).
-  * `ApiResult<T>`: Sealed interface (`Success(data)`, `HttpError(code, message, errorCode)`, `NetworkError(throwable)`).
-  * `SecureSessionManager`: Backed by `EncryptedSharedPreferences`; stores `accessToken`, `refreshToken`, `userId`, `userRole`, `teamId`, `deviceId` (persisted UUID), `selectedSimSubscriptionId`, `oemRecordingDirUri`, and runtime config (`idleTimeoutSeconds`, `heartbeatIntervalSeconds`, `defaultSchedulerDelayMinutes`).
-  * `AuthInterceptor`: Injects `Authorization: Bearer <access_token>` and `X-Device-Id: <device_id>` on all requests except `/auth/login`.
+  * `ApiResult<T>`: Sealed interface (`Success(data)`, `HttpError(code, message, fieldErrors)`, `NetworkError(throwable)`); parses the CRM envelope (`status`, `code`, `message`, `data`) and `422` `data.errors` / `data.messages` per `CRM_API_v1.md` §2.
+  * `SecureSessionManager`: Backed by DataStore + Tink AEAD; stores `accessToken`, `refreshToken`, `accessTokenExpiresAt`, `userId` (Long), `roles`, `permissions`, `isSuperAdmin`, `deviceId` (persisted local UUID, not yet sent — gap G-05), `selectedSimSubscriptionId`, `oemRecordingDirUri`, and runtime config (`idleTimeoutSeconds`, `heartbeatIntervalSeconds`, `defaultSchedulerDelayMinutes`, local defaults from §1.4).
+  * `AuthInterceptor`: Injects `Authorization: Bearer <access_token>` on all requests except `POST /auth/login` and `POST /auth/refresh`. (`X-Device-Id` is not in the live contract — do not send until gap G-05 closes.)
+  * `TokenAuthenticator`: on `401`, single-flight (`Mutex`) `POST /auth/refresh`; persist the **rotated** refresh token atomically; on refresh `401`, clear session and emit `AuthExpired`. Never auto-retry `429`.
   * `NetworkModule`: Provides `Json` (`ignoreUnknownKeys = true`, `encodeDefaults = true`), `OkHttpClient` (30s connect/read/write timeouts; separate upload client with 120s write timeout for multipart audio), and `Retrofit`.
 
 #### Feature 0.1.3: Room Database Foundation
 * **Sub-Components:**
-  * Create `DialerDatabase` (`version = 1`, `exportSchema = true`) with initial table shells/entities for `campaigns`, `leads`, `scheduled_calls`, `pending_call_logs`, and `pending_recordings`.
+  * Create `DialerDatabase` (`version = 1`, `exportSchema = true`) with initial table shells/entities for `campaigns`, `leads`, `scheduled_calls`, `pending_call_logs`, and `pending_recordings`. Server identifiers are `Long` (CRM integer IDs); `client_call_uuid` remains a client-generated `String` UUID. `campaigns` is a shell only until gap G-06 is resolved.
   * Add indices: `(assigned_agent_id, campaign_id, lead_status)` and `(phone_number)` on `leads`; unique index on `client_call_uuid` in `pending_call_logs`.
 
 #### Feature 0.1.4: Design System (`AKClinicsTheme`)
@@ -185,12 +203,13 @@ com.akclinics.dialer/
 **Modules Covered:** `presentation/auth`, `core/permissions`, `presentation/navigation`
 
 #### Feature 0.2.1: `LoginScreen`
-* **API Contract:** `POST /auth/login` -> `GET /users/me`
+* **API Contract (live, `CRM_API_v1.md` §3.1):** `POST /auth/login` -> `GET /auth/me`; `POST /auth/refresh`; `POST /auth/logout`.
 * **UI & State Components (`LoginViewModel`):**
   * `LoginUiState(email, password, isPasswordVisible, isLoading, errorMessage)`.
-  * Client-side email format + non-blank password validation.
-  * Generates/reads persisted `device_id` and submits login payload (`email`, `password`, `device_id`, `fcm_token`).
-  * On `200 OK`: persists tokens & user profile into `SecureSessionManager`, calls `GET /users/me` to fetch `config`, and navigates to `PermissionOnboardingScreen` (if required permissions or SIM slot are missing) or `HomeNavHost`.
+  * Client-side email format + non-blank password validation; surface `422` field errors and a friendly `429` "too many attempts — wait a minute" message (login is limited to 5/min).
+  * Submits login payload `{ "email", "password" }` only (no `device_id` / `fcm_token` in live contract).
+  * On `200 OK`: persists `data.access_token`, `data.refresh_token`, `expires_in`, and `data.user` (`roles`, `permissions`, `is_super_admin`) into `SecureSessionManager`, calls `GET /auth/me` on cold start to revalidate, applies local config defaults (§1.4), and navigates to `PermissionOnboardingScreen` (if required permissions or SIM slot are missing) or the home shell.
+  * Rejects login with a clear message if `user.is_active == false`.
 
 #### Feature 0.2.2: `PermissionOnboardingScreen` & Dual-SIM Picker
 * **Sub-Components:**
@@ -206,14 +225,16 @@ com.akclinics.dialer/
 
 #### Feature 0.2.3: Role-Based Navigation Shell (`AppNavHost`)
 * **Sub-Components:**
+  * Built with Navigation 3: top-level `NavKey` back stacks per tab (`multiple-backstacks` recipe) and logged-in vs. anonymous routing (`conditional` recipe).
+  * `UserRole` is **derived** in a pure domain mapper from `AuthUser.roles[]` / `permissions[]` / `is_super_admin` (`is_super_admin` ⇒ `ADMIN`). The exact role strings / permission names are PENDING (gap G-02); until confirmed, unknown roles fall back to the least-privileged `AGENT` shell.
   * Dynamically constructs bottom navigation tabs based on `UserRole`:
     * `AGENT`: **Campaigns**, **Queue**, **Performance**, **Settings**.
     * `TEAM_LEADER` / `SUPERVISOR` / `ADMIN`: **Live Board**, **Team KPIs**, **Campaigns** *(optional read/call)*, **Settings**.
     * `QA`: **Recordings / Audit**, **Team KPIs**, **Settings**.
-  * Implements Logout (`POST /auth/logout`): stops `CallMonitorService`, closes WebSocket, cancels scheduled alarms, clears `SecureSessionManager` + Room tables, and navigates to `LoginScreen`.
+  * Implements Logout (`POST /auth/logout`): stops `CallMonitorService`, closes WebSocket, cancels scheduled alarms, clears `SecureSessionManager` + Room tables, and navigates to `LoginScreen`. Local cleanup runs even if the logout request fails (token may already be revoked). **Warn and block logout while un-synced call logs/recordings exist**, offering Force Sync first.
 
 #### Pass 0.2 Definition of Done (DoD)
-* User can log in against mock/staging API, persist session across cold app restarts, complete all permission grants + SIM selection, and land on the correct role-based bottom navigation shell.
+* User can log in against the `stg` API (`https://staging.akclinics.com/api/v1/`), survive an access-token expiry via `POST /auth/refresh` without re-login, persist session across cold app restarts, complete all permission grants + SIM selection, and land on the correct role-based bottom navigation shell.
 
 ---
 
@@ -633,11 +654,14 @@ AI coding agents **MUST NOT** build any of the following in Phases 0–6:
 
 ## 3. Master Phase-to-API Coverage Matrix (Quick Reference for AI Agents)
 
-| Phase / Pass | REST Endpoints Consumed | WebSocket Events |
-| :--- | :--- | :--- |
-| **Phase 0 (Pass 0.2)** | `POST /auth/login`, `POST /auth/logout`, `GET /users/me` | — |
-| **Phase 1 (Pass 1.1–1.2)** | `GET /campaigns`, `GET /campaigns/{id}/leads`, `GET /leads/{id}`, `POST /leads`, `PUT /leads/{id}`, `DELETE /leads/{id}` | — |
-| **Phase 2 (Pass 2.1–2.2)** | `POST /calls/log`, `POST /calls/log/batch`, `PUT /calls/{id}`, `POST /calls/{id}/recording`, `DELETE /calls/{id}/recording` | — |
-| **Phase 3 (Pass 3.1–3.2)** | `GET /scheduler/queue`, `POST /scheduler/queue`, `PUT /scheduler/queue/{id}`, `DELETE /scheduler/queue/{id}` | — |
-| **Phase 4 (Pass 4.1–4.3)** | `PUT /agents/status`, `GET /agents/live-status` | `PING`, `PONG`, `AGENT_STATUS_CHANGE`, `SUBSCRIBE_HIERARCHY_FEED`, `AGENT_STATUS_BROADCAST`, `QUEUE_SYNC_REQUIRED`, `ERROR` |
-| **Phase 5 (Pass 5.1–5.2)** | `GET /performance/me`, `GET /performance/team` | — |
+Status legend: ✅ live in Swagger (`CRM_API_v1.md`) · 🟡 partial / live alternative exists · ⛔ PENDING (gap ID).
+
+| Phase / Pass | Target Endpoints (README_Backend) | Live Contract Today (CRM API v1) | Status |
+| :--- | :--- | :--- | :--- |
+| **Phase 0 (Pass 0.2)** | `POST /auth/login`, `POST /auth/logout`, `GET /users/me` | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me` | ✅ (config, team, device: ⛔ G-04/G-05; roles: ⛔ G-02) |
+| **Phase 1 (Pass 1.1–1.2)** | `GET /campaigns`, `GET /campaigns/{id}/leads`, `GET /leads/{id}`, `POST /leads`, `PUT /leads/{id}`, `DELETE /leads/{id}` | `GET /leads/today-calling/dump-1`, `GET /leads/lookup`, `GET /leads/lookup/{lead}/call-logs`, `GET /leads/lead-statuses`, `GET /procedure-categories`, `GET /countries` | 🟡 (campaigns ⛔ G-06; detail/CRUD ⛔ G-07; dialable phone ⛔ G-03) |
+| **Phase 2 (Pass 2.1–2.2)** | `POST /calls/log`, `POST /calls/log/batch`, `PUT /calls/{id}`, `POST /calls/{id}/recording`, `DELETE /calls/{id}/recording` | `POST /leads/{lead}/call-logs` | 🟡 (idempotency/batch ⛔ G-09; dispositions ⛔ G-10; recordings ⛔ G-11) |
+| **Phase 3 (Pass 3.1–3.2)** | `GET/POST/PUT/DELETE /scheduler/queue` | — | ⛔ G-12 |
+| **Phase 4 (Pass 4.1–4.3)** | `PUT /agents/status`, `GET /agents/live-status`; WS `PING`, `PONG`, `AGENT_STATUS_CHANGE`, `SUBSCRIBE_HIERARCHY_FEED`, `AGENT_STATUS_BROADCAST`, `QUEUE_SYNC_REQUIRED`, `ERROR` | — | ⛔ G-13 |
+| **Phase 5 (Pass 5.1–5.2)** | `GET /performance/me`, `GET /performance/team` | — | ⛔ G-14 |
+| **Phase 6 (Pass 6.1)** | QA recordings list + playback `file_url` | — | ⛔ G-15 |

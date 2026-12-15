@@ -1,5 +1,13 @@
 # AK Clinics Android Dialer: Backend API, WebSocket DTOs & Database Schema
 
+> **STATUS — TARGET / PROPOSED CONTRACT (not live).** The consumable, authoritative contract is
+> `.claude/backend/CRM_API_v1.md` (generated from the staging Swagger). Anything below that is **not** in
+> `CRM_API_v1.md` is `PENDING` — do not call it or invent substitutes; track it in the Gap Register
+> (`CRM_API_v1.md` §4). Known divergences in the live API: integer IDs (not UUIDs), `{status, code, message, data}`
+> response envelope, `GET /auth/me` instead of `GET /users/me`, login body is `{email, password}` only,
+> permission-based access (`roles[]` + `permissions[]` + `is_super_admin`), and Passport refresh-token rotation via
+> `POST /auth/refresh`.
+
 ## 1. Database Schema (PostgreSQL 16)
 
 All primary keys use `UUID` (`gen_random_uuid()`) and all timestamps are stored in UTC (`TIMESTAMPTZ`).

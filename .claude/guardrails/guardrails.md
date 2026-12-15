@@ -9,7 +9,7 @@
 
 ### 1.1 Zero Hallucination Rules
 * **Verify Before Importing:** Only use dependencies explicitly declared in `libs.versions.toml` / `build.gradle.kts`. Never hallucinate library artifacts, extension functions, or Compose modifiers that do not exist in the project's locked versions.
-* **Respect Locked Contracts:** Match REST endpoints, JSON keys, Room columns, and WebSocket event names **verbatim** against `dialer_backend_technical_spec.md` and `DEVELOPMENT_PHASES.md`.
+* **Respect Locked Contracts:** Match REST endpoints, JSON keys, Room columns, and WebSocket event names **verbatim** against `.claude/backend/CRM_API_v1.md` (live Swagger contract — the only consumable source) and `.claude/harness/harness.md`. Items only in `.claude/backend/README_Backend.md` are `PENDING` gaps: never call or invent them.
 * **No Silent Scope Creep:** Do not add speculative utilities, unused abstractions, or unrequested features.
 
 ### 1.2 Strictly Banned Legacy Android APIs
@@ -23,7 +23,10 @@
 | `PhoneStateListener` (on API 31+) | `TelephonyCallback` (guarded by `Build.VERSION.SDK_INT >= 31` fallback) |
 | `androidx.compose.ui.platform.LocalLifecycleOwner` | `androidx.lifecycle.compose.LocalLifecycleOwner` |
 | `java.util.Date` / `java.util.Calendar` | `java.time.Instant`, `ZonedDateTime`, `LocalDate` (with core library desugaring if needed) |
-| XML Layouts / `Fragment` / `RecyclerView` | 100% Jetpack Compose + Material 3 + Navigation Compose |
+| XML Layouts / `Fragment` / `RecyclerView` | 100% Jetpack Compose + Material 3 + **Navigation 3** (`NavDisplay`, `NavKey` back stacks) |
+| `NavController` / `NavHost` (Navigation Compose 2.x) | Navigation 3 back stack owned as state (`rememberNavBackStack`) |
+| `EncryptedSharedPreferences` / `MasterKey` (`androidx.security:security-crypto`, deprecated) | Jetpack DataStore + Google Tink AEAD with Android Keystore-wrapped keyset |
+| `androidx.hilt:hilt-navigation-compose` `hiltViewModel` | `androidx.hilt:hilt-lifecycle-viewmodel-compose` `hiltViewModel` |
 
 ---
 
@@ -159,7 +162,7 @@ suspend inline fun <T> safeApiCall(
 
 * **Single Source of Initialization:** Every SDK, client, and system wrapper **MUST** be initialized **strictly once** inside `di/` Hilt modules (`NetworkModule`, `DatabaseModule`, `SecurityModule`, `TelephonyModule`, `AudioModule`) or `DialerApplication.onCreate()`.
 * **Strict Prohibitions:**
-  * **NEVER** call `Retrofit.Builder()`, `OkHttpClient.Builder()`, `Room.databaseBuilder()`, `Json { ... }`, `EncryptedSharedPreferences.create()`, or `ExoPlayer.Builder()` inside a Repository, ViewModel, Service, or Composable.
+  * **NEVER** call `Retrofit.Builder()`, `OkHttpClient.Builder()`, `Room.databaseBuilder()`, `Json { ... }`, `DataStoreFactory.create()` / `dataStore(...)`, Tink `AndroidKeysetManager.Builder()` / `AeadConfig.register()`, or `ExoPlayer.Builder()` inside a Repository, ViewModel, Service, or Composable.
   * **NEVER** use manual `object` singletons holding Android `Context` or mutable network clients—use Hilt `@Singleton` bindings instead.
 * **WorkManager Integration:** Configure `DialerApplication` to implement `Configuration.Provider` with `HiltWorkerFactory`, disable the default `WorkManagerInitializer` in `AndroidManifest.xml`, and annotate all workers with `@HiltWorker`.
 * **Token Refresh Concurrency Guard:** Implement `TokenAuthenticator` inside `core/network/` with a `Mutex` / `synchronized` lock so parallel `401 Unauthorized` responses trigger **only one** refresh request rather than a race-condition logout storm.
@@ -292,7 +295,8 @@ buildTypes {
 * **No Hardcoded Secrets or URLs:** Read `BASE_URL` and `WS_URL` strictly from `BuildConfig` product flavors.
 * **Zero PII in Logs:** Never log `access_token`, `refresh_token`, passwords, full patient phone numbers, or audio URLs in release builds. Redact `Authorization` header in OkHttp logging interceptor (`HttpLoggingInterceptor.redactHeader("Authorization")`).
 * **HTTPS/WSS Only in Production:** Enforce `cleartextTrafficPermitted="false"` in `res/xml/network_security_config.xml` for `prod` builds.
-* **Encrypted Token Storage:** Store JWTs exclusively in `EncryptedSharedPreferences` (backed by Android Keystore)—never in plain `SharedPreferences` or Room.
+* **Encrypted Token Storage:** Store access/refresh tokens exclusively in the Tink-encrypted DataStore behind `SecureSessionManager` (AEAD keyset wrapped by an Android Keystore master key)—never in plain `SharedPreferences`, plain DataStore, or Room. Persist rotated refresh tokens atomically (Passport revokes the previous one). Exclude the session DataStore file from Auto Backup (`backup_rules.xml` / `data_extraction_rules.xml`) because Keystore keys do not survive restore.
+* **Masked PII:** The CRM masks `mobile`/`email` for users lacking `leads.view-phone` / `leads.view-email`. Never attempt to dial, normalize, or log a masked value; surface a "number unavailable" state instead.
 
 ---
 
@@ -313,11 +317,11 @@ Before presenting any generated or modified code, the AI agent **MUST** verify a
 2. **Lifecycle Collection:** Every Compose state uses `collectAsStateWithLifecycle()`; non-Compose collectors use `repeatOnLifecycle(STARTED)`.
 3. **Dispatchers:** All I/O and heavy CPU work runs off `Dispatchers.Main` using injected `DispatcherProvider`; `CancellationException` is never swallowed.
 4. **Error Handling:** No sprawling `try-catch` blocks; all network/DB errors go through centralized `safeApiCall` / `ErrorMapper`.
-5. **Centralized DI:** Retrofit, OkHttp, Room, WorkManager, ExoPlayer, and EncryptedSharedPreferences are initialized strictly in `di/` modules.
+5. **Centralized DI:** Retrofit, OkHttp, Room, WorkManager, ExoPlayer, DataStore, and Tink are initialized strictly in `di/` modules.
 6. **Architecture:** Clean MVVM + UDF respected; zero Android/Room/DTO imports in `domain/`; zero Repository/DAO calls in Composables.
 7. **Compose Hygiene:** Every `LazyColumn`/`LazyRow` has a unique `key` (and `contentType`); UI state uses `@Immutable` + `ImmutableList`; zero allocations or side effects in composition body; `ViewModel` stays at Route level.
 8. **Kotlin Safety:** Zero `!!` assertions; exhaustive `when` on sealed classes; no wildcard imports; no magic numbers.
 9. **Resource & Leak Hygiene:** All listeners/callbacks/players/WakeLocks unregistered or released; multipart files streamed (no `readBytes()`).
 10. **Permissions:** Runtime/special permissions checked before sensitive API calls; denied permissions gracefully block only the affected feature/screen with an Open Settings fallback—never crash or infinite-loop.
 11. **Release Hardening:** `isMinifyEnabled = true`, `isShrinkResources = true`, ProGuard keep rules updated for any new DTO/Entity/API, and PII/tokens excluded from release logs.
-12. **Zero Hallucinations:** Every import, library API, endpoint, and JSON field exists in the project dependencies and technical spec.
+12. **Zero Hallucinations:** Every import, library API, endpoint, and JSON field exists in the project dependencies and `CRM_API_v1.md` (no `PENDING` endpoints called).

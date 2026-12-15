@@ -1,0 +1,2429 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "AK Clinics CRM API",
+        "description": "Versioned HTTP APIs for AK Clinics CRM (v1). Public: countries, procedure-categories. Campaign-leads: Auth-Key. Mobile: Bearer auth (/auth/*), leads masters + lookup + today-calling dump-1 (/leads/*).",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "/api/v1",
+            "description": "API v1 base path"
+        }
+    ],
+    "paths": {
+        "/auth/login": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Mobile app login",
+                "description": "Authenticate a CRM user for the first-party mobile app.\n\nReturns a short-lived **access_token** and a longer-lived **refresh_token** (Passport).\nNo web session and no `redirect_to`.\n\n**Limits:** 5 requests / minute / IP, and 5 / minute / email+IP.",
+                "operationId": "v1AuthLogin",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AuthLoginRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Login successful",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthTokenSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid credentials",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server / OAuth client misconfiguration",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/refresh": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Refresh mobile access token",
+                "description": "Exchange a valid **refresh_token** for a new access + refresh token pair.\nPrevious refresh token is revoked (Passport rotation).\n\n**Limits:** 10 requests / minute / IP.",
+                "operationId": "v1AuthRefresh",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AuthRefreshRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Token refreshed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRefreshSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid or expired refresh token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/logout": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Mobile app logout",
+                "description": "Revokes the current Bearer access token and its refresh tokens. Does not revoke MCP connections.",
+                "operationId": "v1AuthLogout",
+                "responses": {
+                    "200": {
+                        "description": "Logged out",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthLogoutSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/auth/me": {
+            "get": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Current mobile user",
+                "description": "Returns the authenticated user for the current Bearer access token.",
+                "operationId": "v1AuthMe",
+                "responses": {
+                    "200": {
+                        "description": "Current user",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthMeSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/campaign-leads": {
+            "post": {
+                "tags": [
+                    "Campaign Leads"
+                ],
+                "summary": "Submit a website campaign lead",
+                "description": "Submit a lead from a website contact form.\n\n**Authentication (required)**\n- Send header `Auth-Key: <site-secret>` (or `X-Api-Key`).\n- Use only that site's key. Wrong / missing key returns **403**.\n\n**Consent (required)**\n- Send `contact_consent` (boolean).\n- `true` = lead agreed to be contacted by AK Clinics regarding their enquiry, and that calls may be recorded for internal/external training; CRM stores `contact_consent_at`.\n- `false` is accepted and stored without a consent timestamp.\n- Missing `contact_consent` returns **422**.\n\n**Limits:** 20 requests / minute / IP.",
+                "operationId": "v1SubmitCampaignLead",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CampaignLeadStoreRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Campaign lead created. `data.assigned` is true when a CRM lead was linked immediately.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CampaignLeadStoreSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Auth-Key missing or wrong.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests (20/min/IP)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "AuthKey": []
+                    }
+                ]
+            }
+        },
+        "/countries": {
+            "get": {
+                "tags": [
+                    "Countries"
+                ],
+                "summary": "Get countries with phone limits",
+                "description": "Public v1 endpoint that returns country name, dial country code, and maximum allowed national phone number length. Supports optional search by name. Rate limited to 20 requests per minute per IP.",
+                "operationId": "v1GetCountries",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Optional search term to filter countries by name",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "india",
+                            "maxLength": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Countries retrieved successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CountriesSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/leads/{lead}/call-logs": {
+            "post": {
+                "tags": [
+                    "Leads"
+                ],
+                "summary": "Submit a call log for a lead",
+                "description": "Same rules as the web lead profile **Save Call** action (`POST /leads/{lead}/calls`):\n\n1. Creates a `lead_call_logs` row (`called_by` = current user, `call_date` = now)\n2. Updates lead follow-up / stage (Fresh → Calling Dump; lost statuses → Lost Lead)\n3. Connected: updates lead status, procedure category, KD/cost/potential; may update appointment\n4. Not connected: updates lead status when provided\n5. Grade 6C (Potential): requires tentative/expected procedure fields + budget\n6. Follow-up must be between 10:00–19:00 and respect per-status max days\n7. Optional questionnaire responses\n8. Syncs to Intelli when enabled; clears today-calling Dump 1 stats cache\n\n`call_duration` is stored as MySQL TIME (`H:i:s`). Whole seconds are accepted and converted.\n\nRequires Bearer scope `mobile` and any of: `leads.edit`, `today-calling-campaign.view`, `lead-lookup.view`.",
+                "operationId": "v1LeadsStoreCallLog",
+                "parameters": [
+                    {
+                        "name": "lead",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LeadCallLogStoreRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Call log saved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LeadCallLogStoreSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Lead not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiValidationErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/leads/lookup": {
+            "get": {
+                "tags": [
+                    "Leads"
+                ],
+                "summary": "Look up lead by phone",
+                "description": "Org-wide phone Lead Lookup (same rules as the web telecaller screen):\n\n1. Strip non-digits; require at least 8 digits\n2. Match `mobile` or `alternate_mobile`\n3. Return the **most recent** matching lead\n4. No hierarchy / clinic filter\n5. Phone/email masked via PhoneMask\n\nRequires permission `lead-lookup.view` and Bearer scope `mobile`.",
+                "operationId": "v1LeadsLookupByPhone",
+                "parameters": [
+                    {
+                        "name": "phone",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "example": "9876543210",
+                            "minLength": 8
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lead found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LeadLookupSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing lead-lookup.view",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No lead found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid phone",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/leads/lookup/{lead}/call-logs": {
+            "get": {
+                "tags": [
+                    "Leads"
+                ],
+                "summary": "Lead lookup call logs",
+                "description": "Paginated call logs for a lead found via Lead Lookup. Requires `lead-lookup.view` and Bearer scope `mobile`.",
+                "operationId": "v1LeadsLookupCallLogs",
+                "parameters": [
+                    {
+                        "name": "lead",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 20,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Call logs retrieved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LeadLookupCallLogsSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing lead-lookup.view",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Lead not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/leads/lead-statuses": {
+            "get": {
+                "tags": [
+                    "Leads"
+                ],
+                "summary": "List all lead statuses",
+                "description": "Returns lead statuses ordered by `sort_order` (same master list as web `common/lead-statuses`).\n\nIncludes mobile-friendly flags for the call-log form:\n- `is_lost` — lost / language-barrier statuses (follow-up often not required)\n- `max_followup_days` — day cap for follow-up scheduling (`null` = uncapped / unknown)\n- `followup_locked_to_appointment` — Grade 5 locks follow-up to appointment date\n- `color` — semantic UI token (`info` | `warning` | `primary` | `success` | `danger` | `secondary`)\n\nRequires Bearer token with scope `mobile`.",
+                "operationId": "v1LeadsLeadStatuses",
+                "responses": {
+                    "200": {
+                        "description": "Lead statuses retrieved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LeadStatusesSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/leads/today-calling/dump-1": {
+            "get": {
+                "tags": [
+                    "Leads"
+                ],
+                "summary": "List today's Dump 1 calling leads",
+                "description": "Returns the authenticated user's **Dump 1** queue (Today Calling Campaign), using the **same rules as the web UI**:\n\n1. Stages Fresh Lead or Calling Dump\n2. Follow-up null, or follow-up date is today/yesterday\n3. No pending appointment\n4. Lost leads excluded\n5. Owner visibility via user hierarchy (super admin sees all)\n6. Telecaller / Telecaller Team Lead status whitelists\n\nRequires permission `today-calling-campaign.view` and a Bearer token with scope `mobile`.\nPhone/email are masked with the same PhoneMask rules as web.",
+                "operationId": "v1LeadsTodayCallingDump1",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 20,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "lead_owner_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "lead_status_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "procedure_category_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "call_status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "connected",
+                                "not_connected"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "sort_by",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "priority",
+                            "enum": [
+                                "priority",
+                                "followup_asc",
+                                "followup_desc",
+                                "created_asc",
+                                "created_desc",
+                                "name_asc",
+                                "name_desc"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "followup_date_from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "followup_date_to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "created_at_from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "created_at_to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "phone",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Search name / mobile / email",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Dump 1 leads retrieved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Dump1ListSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing today-calling-campaign.view permission",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/procedure-categories": {
+            "get": {
+                "tags": [
+                    "Procedure Categories"
+                ],
+                "summary": "Get procedure categories",
+                "description": "Public v1 endpoint that returns the curated website procedure categories (Hair Transplant, Hair Loss Treatments, Laser Hair Removal, Acne/Acne scar, Anti-aging Treatment, Others). Supports optional search by name. Rate limited to 20 requests per minute per IP.",
+                "operationId": "v1GetProcedureCategories",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Optional search term to filter categories by name",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "hair",
+                            "maxLength": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Procedure categories retrieved successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiSuccessResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "LeadCallLogStoreRequest": {
+                "required": [
+                    "connection_status",
+                    "call_summary"
+                ],
+                "properties": {
+                    "connection_status": {
+                        "type": "string",
+                        "example": "connected",
+                        "enum": [
+                            "connected",
+                            "not_connected"
+                        ]
+                    },
+                    "call_summary": {
+                        "type": "string",
+                        "example": "Discussed HT package; will send photos."
+                    },
+                    "call_duration": {
+                        "description": "TIME as H:i:s, or whole seconds (converted server-side)",
+                        "type": "string",
+                        "example": "00:02:00",
+                        "nullable": true
+                    },
+                    "lead_status": {
+                        "type": "integer",
+                        "example": 2,
+                        "nullable": true
+                    },
+                    "followup_date": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-04-16T11:00:00+05:30",
+                        "nullable": true
+                    },
+                    "procedure_category_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "cost_given_to_lead": {
+                        "type": "string",
+                        "example": "no_cost_given",
+                        "nullable": true
+                    },
+                    "is_kd_case": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "potential": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "is_interested": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "appointment_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "appointment_status": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "tentative_procedure_date": {
+                        "description": "Required when connected + Potential (Grade 6C)",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "expected_patient_budget": {
+                        "description": "Required when connected + Potential (Grade 6C)",
+                        "type": "number",
+                        "nullable": true
+                    },
+                    "expected_procedure_date": {
+                        "description": "Required when connected + Potential (Grade 6C)",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "questionnaire_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "questionnaire_responses": {
+                        "type": "object",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "LeadCallLogStoreSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Call information saved successfully."
+                    },
+                    "data": {
+                        "properties": {
+                            "call_log_id": {
+                                "type": "integer",
+                                "example": 501
+                            },
+                            "call_log": {
+                                "type": "object"
+                            },
+                            "lead": {
+                                "$ref": "#/components/schemas/LeadLookupItem"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "LeadStatusItem": {
+                "required": [
+                    "id",
+                    "name",
+                    "color",
+                    "is_lost",
+                    "followup_locked_to_appointment"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 2
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Grade 1: Not Contacted"
+                    },
+                    "color": {
+                        "description": "Semantic UI token: secondary|info|warning|primary|success|danger",
+                        "type": "string",
+                        "example": "info"
+                    },
+                    "is_lost": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "max_followup_days": {
+                        "description": "Max days ahead for follow-up; null = uncapped / appointment-locked / unknown",
+                        "type": "integer",
+                        "example": 2,
+                        "nullable": true
+                    },
+                    "followup_locked_to_appointment": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "LeadStatusesSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Lead statuses retrieved successfully."
+                    },
+                    "data": {
+                        "properties": {
+                            "lead_statuses": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/LeadStatusItem"
+                                }
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "LeadLookupSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Lead found."
+                    },
+                    "data": {
+                        "properties": {
+                            "lead": {
+                                "$ref": "#/components/schemas/LeadLookupItem"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "LeadLookupItem": {
+                "required": [
+                    "id",
+                    "name"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 101
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "John Doe"
+                    },
+                    "mobile": {
+                        "type": "string",
+                        "example": "9876543210",
+                        "nullable": true
+                    },
+                    "mobile_country_code": {
+                        "type": "string",
+                        "example": "91",
+                        "nullable": true
+                    },
+                    "alternate_mobile": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "alternate_mobile_country_code": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "email": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "city": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "state_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "country_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "address": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "gender": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "date_of_birth": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "lead_source_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "lead_source_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "lead_status_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "lead_status_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "lead_stage_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "lead_stage_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "is_opportunity_dump": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "is_opportunity_pool_unclaimed": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "procedure_category_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "lead_owner_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "followup_date": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "exotel_calling_enabled": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "has_alternate_mobile": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "LeadLookupCallLogsSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Call logs retrieved successfully."
+                    },
+                    "data": {
+                        "properties": {
+                            "call_logs": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object"
+                                }
+                            },
+                            "meta": {
+                                "properties": {
+                                    "total": {
+                                        "type": "integer",
+                                        "example": 12
+                                    },
+                                    "filtered": {
+                                        "type": "integer",
+                                        "example": 12
+                                    },
+                                    "page": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "per_page": {
+                                        "type": "integer",
+                                        "example": 20
+                                    },
+                                    "last_page": {
+                                        "type": "integer",
+                                        "example": 1
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "Dump1LeadItem": {
+                "required": [
+                    "id",
+                    "name"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 101
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "John Doe"
+                    },
+                    "gender": {
+                        "type": "string",
+                        "example": "male",
+                        "nullable": true
+                    },
+                    "mobile": {
+                        "description": "Masked when user lacks leads.view-phone",
+                        "type": "string",
+                        "example": "9876543210",
+                        "nullable": true
+                    },
+                    "email": {
+                        "description": "Masked when user lacks leads.view-email",
+                        "type": "string",
+                        "example": "john@example.com",
+                        "nullable": true
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Delhi",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "followup_date": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "lead_stage": {
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "example": 2
+                            },
+                            "name": {
+                                "type": "string",
+                                "example": "Calling Dump"
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "lead_status": {
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "example": 1
+                            },
+                            "name": {
+                                "type": "string",
+                                "example": "Grade 1: Not Contacted"
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "lead_owner": {
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "example": 5
+                            },
+                            "name": {
+                                "type": "string",
+                                "example": "Telecaller Name"
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "procedure_category": {
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "example": 1
+                            },
+                            "name": {
+                                "type": "string",
+                                "example": "Hair Transplant"
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "lead_source": {
+                        "type": "string",
+                        "example": "Website",
+                        "nullable": true
+                    },
+                    "call_created_by": {
+                        "type": "string",
+                        "example": "Jane Doe",
+                        "nullable": true
+                    },
+                    "today_call_status": {
+                        "type": "string",
+                        "example": "connected",
+                        "nullable": true
+                    },
+                    "called_today": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "Dump1ListSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Dump 1 leads retrieved successfully."
+                    },
+                    "data": {
+                        "properties": {
+                            "leads": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/Dump1LeadItem"
+                                }
+                            },
+                            "meta": {
+                                "properties": {
+                                    "total": {
+                                        "type": "integer",
+                                        "example": 42
+                                    },
+                                    "filtered": {
+                                        "type": "integer",
+                                        "example": 42
+                                    },
+                                    "page": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "per_page": {
+                                        "type": "integer",
+                                        "example": 20
+                                    },
+                                    "last_page": {
+                                        "type": "integer",
+                                        "example": 3
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "AuthLoginRequest": {
+                "required": [
+                    "email",
+                    "password"
+                ],
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "user@akclinics.com"
+                    },
+                    "password": {
+                        "type": "string",
+                        "format": "password",
+                        "example": "secret"
+                    }
+                },
+                "type": "object"
+            },
+            "AuthRefreshRequest": {
+                "required": [
+                    "refresh_token"
+                ],
+                "properties": {
+                    "refresh_token": {
+                        "type": "string",
+                        "example": "def50200..."
+                    }
+                },
+                "type": "object"
+            },
+            "AuthUser": {
+                "required": [
+                    "id",
+                    "name",
+                    "email",
+                    "is_super_admin",
+                    "is_active",
+                    "roles",
+                    "permissions"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Jane Doe"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "jane@akclinics.com"
+                    },
+                    "is_super_admin": {
+                        "description": "When true, mobile clients should treat the user as having full access (same as web).",
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "is_active": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "example": [
+                            "Telecaller",
+                            "Sales"
+                        ]
+                    },
+                    "permissions": {
+                        "description": "Effective permission names (direct + via roles).",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "example": [
+                            "leads.view",
+                            "leads.edit"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "AuthTokenSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Login successful."
+                    },
+                    "data": {
+                        "required": [
+                            "access_token",
+                            "refresh_token",
+                            "token_type",
+                            "expires_in",
+                            "user"
+                        ],
+                        "properties": {
+                            "access_token": {
+                                "type": "string"
+                            },
+                            "refresh_token": {
+                                "type": "string"
+                            },
+                            "token_type": {
+                                "type": "string",
+                                "example": "Bearer"
+                            },
+                            "expires_in": {
+                                "description": "Access token lifetime in seconds",
+                                "type": "integer",
+                                "example": 3600
+                            },
+                            "user": {
+                                "$ref": "#/components/schemas/AuthUser"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "AuthRefreshSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Token refreshed."
+                    },
+                    "data": {
+                        "required": [
+                            "access_token",
+                            "refresh_token",
+                            "token_type",
+                            "expires_in"
+                        ],
+                        "properties": {
+                            "access_token": {
+                                "type": "string"
+                            },
+                            "refresh_token": {
+                                "type": "string"
+                            },
+                            "token_type": {
+                                "type": "string",
+                                "example": "Bearer"
+                            },
+                            "expires_in": {
+                                "type": "integer",
+                                "example": 3600
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "AuthLogoutSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Logged out successfully."
+                    },
+                    "data": {
+                        "type": "object",
+                        "example": {}
+                    }
+                },
+                "type": "object"
+            },
+            "AuthMeSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Authenticated user retrieved."
+                    },
+                    "data": {
+                        "properties": {
+                            "user": {
+                                "$ref": "#/components/schemas/AuthUser"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "ApiSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Procedure categories retrieved successfully."
+                    },
+                    "data": {
+                        "properties": {
+                            "procedure_categories": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/ProcedureCategoryItem"
+                                }
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "ApiErrorResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 400
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Unable to retrieve procedure categories."
+                    },
+                    "data": {
+                        "type": "object",
+                        "example": {}
+                    }
+                },
+                "type": "object"
+            },
+            "ApiValidationErrorResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 422
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Validation failed. Please check your input."
+                    },
+                    "data": {
+                        "properties": {
+                            "errors": {
+                                "type": "object",
+                                "example": {
+                                    "mobile": [
+                                        "The mobile field is required."
+                                    ]
+                                },
+                                "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                }
+                            },
+                            "messages": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "example": [
+                                    "The mobile field is required."
+                                ]
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "ProcedureCategoryItem": {
+                "required": [
+                    "id",
+                    "name"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Hair Transplant"
+                    }
+                },
+                "type": "object"
+            },
+            "CampaignLeadStoreRequest": {
+                "required": [
+                    "name",
+                    "mobile",
+                    "source_id",
+                    "source_url",
+                    "contact_consent"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "John Doe",
+                        "maxLength": 255
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "john@example.com",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "mobile_country_code": {
+                        "type": "string",
+                        "example": "91",
+                        "nullable": true,
+                        "maxLength": 10
+                    },
+                    "mobile": {
+                        "type": "string",
+                        "example": "9876543210",
+                        "maxLength": 15
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Delhi",
+                        "nullable": true,
+                        "maxLength": 20
+                    },
+                    "source_id": {
+                        "type": "string",
+                        "example": "website-contact-form",
+                        "maxLength": 255
+                    },
+                    "source_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "example": "https://akclinics.in/contact",
+                        "maxLength": 1000
+                    },
+                    "description": {
+                        "type": "string",
+                        "example": "Interested in hair transplant consultation",
+                        "nullable": true,
+                        "maxLength": 1000
+                    },
+                    "contact_consent": {
+                        "description": "Required. True when the lead agreed to be contacted by AK Clinics and that calls may be recorded for training.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "campaign_id": {
+                        "type": "string",
+                        "example": "120212345678901234",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "campaign_name": {
+                        "type": "string",
+                        "example": "Website Organic",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "ad_id": {
+                        "type": "string",
+                        "example": null,
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "ad_name": {
+                        "type": "string",
+                        "example": null,
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "form_id": {
+                        "description": "Optional. Defaults to source_id for clinic mapping.",
+                        "type": "string",
+                        "example": "website-contact-form",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "form_name": {
+                        "type": "string",
+                        "example": "Contact Us",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "procedure_category_id": {
+                        "type": "integer",
+                        "example": 1,
+                        "nullable": true
+                    },
+                    "landing_page": {
+                        "type": "string",
+                        "example": "https://akclinics.in/hair-transplant",
+                        "nullable": true,
+                        "maxLength": 1000
+                    },
+                    "first_touch_source": {
+                        "type": "string",
+                        "example": "google",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "first_touch_medium": {
+                        "type": "string",
+                        "example": "cpc",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "first_touch_channel": {
+                        "type": "string",
+                        "example": "paid_search",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "first_touch_campaign": {
+                        "type": "string",
+                        "example": "hair_transplant_delhi",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "first_touch_referrer": {
+                        "type": "string",
+                        "example": "https://www.google.com/",
+                        "nullable": true,
+                        "maxLength": 1000
+                    },
+                    "first_touch_landing_page": {
+                        "type": "string",
+                        "example": "https://akclinics.in/hair-transplant",
+                        "nullable": true,
+                        "maxLength": 1000
+                    },
+                    "first_touch_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "last_touch_source": {
+                        "type": "string",
+                        "example": "facebook",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "last_touch_medium": {
+                        "type": "string",
+                        "example": "cpc",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "last_touch_channel": {
+                        "type": "string",
+                        "example": "paid_social",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "last_touch_campaign": {
+                        "type": "string",
+                        "example": "retargeting_delhi",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "last_touch_referrer": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 1000
+                    },
+                    "last_touch_landing_page": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 1000
+                    },
+                    "last_touch_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "utm_source": {
+                        "description": "Legacy alias for first_touch_source",
+                        "type": "string",
+                        "example": "google",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "utm_medium": {
+                        "description": "Legacy alias for first_touch_medium",
+                        "type": "string",
+                        "example": "cpc",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "utm_campaign": {
+                        "description": "Legacy alias for first_touch_campaign",
+                        "type": "string",
+                        "example": "hair_transplant_delhi",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "utm_content": {
+                        "type": "string",
+                        "example": "hero_cta",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "utm_term": {
+                        "type": "string",
+                        "example": "hair transplant",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "gclid": {
+                        "type": "string",
+                        "example": "Cj0KCQjw...",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "fbclid": {
+                        "type": "string",
+                        "example": "IwAR0...",
+                        "nullable": true,
+                        "maxLength": 255
+                    }
+                },
+                "type": "object"
+            },
+            "CampaignLead": {
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 101
+                    },
+                    "type": {
+                        "type": "string",
+                        "example": "web"
+                    },
+                    "campaign_id": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "ad_id": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "form_id": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "source_id": {
+                        "type": "string",
+                        "example": "website-contact-form"
+                    },
+                    "source_url": {
+                        "type": "string",
+                        "example": "https://akclinics.in/contact"
+                    },
+                    "landing_page": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "first_touch_source": {
+                        "type": "string",
+                        "example": "google",
+                        "nullable": true
+                    },
+                    "first_touch_medium": {
+                        "type": "string",
+                        "example": "cpc",
+                        "nullable": true
+                    },
+                    "first_touch_channel": {
+                        "type": "string",
+                        "example": "paid_search",
+                        "nullable": true
+                    },
+                    "first_touch_campaign": {
+                        "type": "string",
+                        "example": "hair_transplant_delhi",
+                        "nullable": true
+                    },
+                    "first_touch_referrer": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "first_touch_landing_page": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "first_touch_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "last_touch_source": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "last_touch_medium": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "last_touch_channel": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "last_touch_campaign": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "last_touch_referrer": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "last_touch_landing_page": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "last_touch_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "utm_content": {
+                        "type": "string",
+                        "example": "hero_cta",
+                        "nullable": true
+                    },
+                    "utm_term": {
+                        "type": "string",
+                        "example": "hair transplant",
+                        "nullable": true
+                    },
+                    "gclid": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "fbclid": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "John Doe"
+                    },
+                    "email": {
+                        "type": "string",
+                        "example": "john@example.com",
+                        "nullable": true
+                    },
+                    "mobile_country_code": {
+                        "type": "string",
+                        "example": "91",
+                        "nullable": true
+                    },
+                    "mobile": {
+                        "type": "string",
+                        "example": "9876543210",
+                        "nullable": true
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Delhi",
+                        "nullable": true
+                    },
+                    "procedure_category_id": {
+                        "type": "integer",
+                        "example": 1,
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "contact_consent": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "contact_consent_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "lead_id": {
+                        "type": "integer",
+                        "example": 55,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "CampaignLeadStoreSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Campaign lead created and assigned successfully."
+                    },
+                    "data": {
+                        "properties": {
+                            "campaign_lead": {
+                                "$ref": "#/components/schemas/CampaignLead"
+                            },
+                            "lead_id": {
+                                "type": "integer",
+                                "example": 55,
+                                "nullable": true
+                            },
+                            "assigned": {
+                                "type": "boolean",
+                                "example": true
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "CountryPhoneItem": {
+                "required": [
+                    "name",
+                    "country_code",
+                    "max_phone_length"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "example": "India"
+                    },
+                    "country_code": {
+                        "type": "string",
+                        "example": "+91"
+                    },
+                    "max_phone_length": {
+                        "type": "integer",
+                        "example": 10
+                    }
+                },
+                "type": "object"
+            },
+            "CountriesSuccessResponse": {
+                "required": [
+                    "status",
+                    "code",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "code": {
+                        "type": "integer",
+                        "example": 200
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Countries retrieved successfully."
+                    },
+                    "data": {
+                        "properties": {
+                            "countries": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/CountryPhoneItem"
+                                }
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "securitySchemes": {
+            "AuthKey": {
+                "type": "apiKey",
+                "description": "Required for POST /campaign-leads only.\n\nSend the website's secret in the Auth-Key header (preferred). X-Api-Key is also accepted. Do not reuse one site's key on another site. Missing/wrong key → 403.",
+                "name": "Auth-Key",
+                "in": "header"
+            },
+            "BearerAuth": {
+                "type": "http",
+                "description": "Passport access token from POST /auth/login or /auth/refresh. Send as Authorization: Bearer <access_token>.",
+                "bearerFormat": "JWT",
+                "scheme": "bearer"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Auth",
+            "description": "First-party mobile app login, refresh, logout, and current user. Uses Passport access + refresh tokens (scope: mobile)."
+        },
+        {
+            "name": "Leads",
+            "description": "Mobile lead APIs under /leads: lead statuses, phone Lead Lookup, call-log list/submit, and Today Calling Dump 1. Requires Bearer token (scope: mobile); most actions also need Spatie permissions."
+        },
+        {
+            "name": "Procedure Categories",
+            "description": "Public list of website procedure categories (no Auth-Key)."
+        },
+        {
+            "name": "Campaign Leads",
+            "description": "Submit website form leads. Requires a per-website Auth-Key header."
+        },
+        {
+            "name": "Countries",
+            "description": "Public country dial code and phone length endpoints (v1)"
+        }
+    ]
+}

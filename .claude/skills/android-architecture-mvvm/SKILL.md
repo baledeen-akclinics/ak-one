@@ -31,7 +31,8 @@ Enforce strict unidirectional dependencies across packages under `com.akclinics.
       )
   ```
 - **Never expose mutable state:** Keep `MutableStateFlow` / `MutableSharedFlow` `private` inside the ViewModel; expose `.asStateFlow()` or `.stateIn(...)`.
-- **No Android Context or Views in ViewModels:** Never hold `Activity`, `Context`, `View`, or `NavController` references inside a `ViewModel`. Use `SavedStateHandle` for navigation arguments and process-death-resilient transient parameters.
+- **No Android Context or Views in ViewModels:** Never hold `Activity`, `Context`, `View`, or the Navigation 3 back stack inside a `ViewModel`. Pass navigation arguments from the `NavKey` into the ViewModel via Hilt assisted injection (`@HiltViewModel(assistedFactory = ...)` + `hiltViewModel(creationCallback = ...)`, per the `navigation-3` `modular-hilt` / `passingarguments` recipes); use `SavedStateHandle` for process-death-resilient transient state.
+- **Role & Permission Model:** `UserRole` (`AGENT`, `TEAM_LEADER`, `SUPERVISOR`, `QA`, `ADMIN`) is a pure domain enum derived by a unit-tested mapper from the CRM `AuthUser` (`roles: List<String>`, `permissions: List<String>`, `isSuperAdmin`). Feature gating checks **permissions** (e.g. `today-calling-campaign.view`, `lead-lookup.view`, `leads.edit`, `leads.view-phone`) in addition to role. Unknown roles map to the least-privileged shell.
 
 ## 3. One-Off UI Events (Navigation, Snackbars, Bottom Sheets)
 
@@ -43,6 +44,7 @@ Enforce strict unidirectional dependencies across packages under `com.akclinics.
 - Annotate `DialerApplication` with `@HiltAndroidApp` and implement `Configuration.Provider` for `HiltWorkerFactory` (`@HiltWorker`).
 - Bind repository interfaces to implementations using `@Binds` in an `@InstallIn(SingletonComponent::class)` module (`RepositoryModule`).
 - Provide Retrofit, OkHttp, `Json`, `DialerDatabase`, and DAOs in `@Provides` `@Singleton` modules (`NetworkModule`, `DatabaseModule`).
+- Provide the session `DataStore` and Tink `Aead` (Keystore-wrapped keyset) once in `SecurityModule`; `SecureSessionManager` is the only class that reads/writes them, and it does so off the main thread.
 - Inject `CoroutineDispatcher` qualifiers (`@IoDispatcher`, `@DefaultDispatcher`, `@MainDispatcher`) rather than hardcoding `Dispatchers.IO` inside testable classes.
 
 ## 5. Checklist Before Completing Any MVVM Feature
