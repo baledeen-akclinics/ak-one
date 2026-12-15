@@ -1,0 +1,16 @@
+#!/bin/sh
+# Automatically generates/validates feature/module/pass dev docs on every commit.
+if [ "${AK_SKIP_DEV_DOCS:-0}" = "1" ]; then
+  exit 0
+fi
+
+# Skip during merge, rebase, or cherry-pick
+GIT_DIR_PATH="$(git rev-parse --git-dir 2>/dev/null)"
+if [ -f "$GIT_DIR_PATH/MERGE_HEAD" ] || [ -d "$GIT_DIR_PATH/rebase-merge" ] || [ -d "$GIT_DIR_PATH/rebase-apply" ] || [ -f "$GIT_DIR_PATH/CHERRY_PICK_HEAD" ]; then
+  exit 0
+fi
+
+SCRIPT_PATH=".claude/scripts/generate-dev-docs.mjs"
+if [ -f "$SCRIPT_PATH" ] && command -v node >/dev/null 2>&1; then
+  node "$SCRIPT_PATH" --staged
+fi

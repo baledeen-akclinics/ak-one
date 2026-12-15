@@ -1,0 +1,10 @@
+#!/bin/sh
+# Verifies/generates feature/module/pass dev docs for unpushed commits on every git push.
+if [ "${AK_SKIP_DEV_DOCS:-0}" = "1" ]; then
+  exit 0
+fi
+
+SCRIPT_PATH=".claude/scripts/generate-dev-docs.mjs"
+if [ -f "$SCRIPT_PATH" ] && command -v node >/dev/null 2>&1; then
+  node "$SCRIPT_PATH" --verify-push
+fi
