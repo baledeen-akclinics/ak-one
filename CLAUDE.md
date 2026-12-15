@@ -29,3 +29,14 @@ Use the official Android skills installed in `.claude/skills/` when implementing
 | `testing-setup` | Setting up unit tests (`PhoneNormalizerTest`, `SchedulerRuleEngineTest`, `AgentPresenceFsmTest`, `OemRecordingLocatorTest`), instrumented Room tests (`DialerDatabaseTest`), and Compose UI tests. |
 | `r8-analyzer` | Hardening `app/proguard-rules.pro` and optimizing release builds for `@Serializable` DTOs, Room entities, Retrofit, and OkHttp in Pass 6.2. |
 | `android-cli` | Building, installing sideloaded APKs, inspecting device UI (`android layout`, `android screen`), managing SDK packages, and updating skills (`android skills update --all`). |
+
+## Core Architecture & Stack Skills (`.claude/skills/`)
+These project-tailored skills follow the `SKILL.md` standard and are grounded in official Android Developer documentation and `.claude/harness/harness.md`:
+
+| Skill | When to Apply in AK Clinics Dialer |
+| :--- | :--- |
+| `android-architecture-mvvm` | Clean Architecture layering (`presentation` / `domain` / `data`), `@HiltViewModel` UDF, `SharingStarted.WhileSubscribed(5_000)`, `SavedStateHandle`, and Hilt modules. |
+| `jetpack-compose-ui` | Stateful route + stateless screen separation, state hoisting, `collectAsStateWithLifecycle()`, `LaunchedEffect` / `DisposableEffect`, `LazyColumn` keys, `AKClinicsTheme` components, and `@Preview`s. |
+| `kotlin-coroutines-flow` | Structured concurrency, `CancellationException` safety, `StateFlow` / `SharedFlow` / `callbackFlow` (`CallLogReader`, `TelephonyCallback`), dispatcher injection, and `runTest` testing. |
+| `room-offline-first` | `DialerDatabase` (KSP, indices, unique `client_call_uuid`), reactive `Flow` DAOs, `@Transaction` sync, write-before-network idempotency, and `@HiltWorker` (`CallLogSyncWorker`, `RecordingUploadWorker`). |
+| `retrofit-okhttp-error-handling` | Retrofit 2 + OkHttp 4 + `kotlinx.serialization`, `AuthInterceptor`, `TokenAuthenticator`, `ApiResult<T>` error mapping, PII redaction, `DialerWebSocketManager`, and 120s multipart uploads. |
