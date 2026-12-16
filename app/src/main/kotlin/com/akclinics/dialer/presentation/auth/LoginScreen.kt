@@ -195,6 +195,7 @@ private fun LoginFormError.message(): String = when (this) {
     LoginFormError.AccountInactive -> stringResource(R.string.login_error_account_inactive)
     LoginFormError.Offline -> stringResource(R.string.login_error_offline)
     is LoginFormError.Server -> message
+    LoginFormError.ServerUnavailable -> stringResource(R.string.login_error_server_unavailable)
     LoginFormError.Unexpected -> stringResource(R.string.login_error_unexpected)
 }
 

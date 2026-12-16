@@ -31,7 +31,11 @@ sealed interface LoginFormError {
     data object TooManyAttempts : LoginFormError
     data object AccountInactive : LoginFormError
     data object Offline : LoginFormError
+    /** A 4xx the server explained in words meant for users (e.g. 403). */
     data class Server(val message: String) : LoginFormError
+
+    /** 5xx: the server failed. Its text is internal (e.g. "Invalid key supplied") and is never shown. */
+    data object ServerUnavailable : LoginFormError
     data object Unexpected : LoginFormError
 }
 
@@ -109,17 +113,27 @@ class LoginViewModel @Inject constructor(
                 emailError = emailMessage?.let(LoginFieldError::Server),
                 passwordError = passwordMessage?.let(LoginFieldError::Server),
                 formError = if (emailMessage == null && passwordMessage == null) {
-                    LoginFormError.Server(error.message)
+                    serverMessageOrUnexpected(error.message)
                 } else {
                     null
                 },
             )
         }
-        is DomainError.Forbidden -> copy(isLoading = false, formError = LoginFormError.Server(error.message))
-        is DomainError.NotFound -> copy(isLoading = false, formError = LoginFormError.Server(error.message))
-        is DomainError.ServerError -> copy(isLoading = false, formError = LoginFormError.Server(error.message))
+        is DomainError.Forbidden -> copy(isLoading = false, formError = serverMessageOrUnexpected(error.message))
+        is DomainError.NotFound -> copy(isLoading = false, formError = serverMessageOrUnexpected(error.message))
+        is DomainError.ServerError -> copy(
+            isLoading = false,
+            formError = if (error.code >= HTTP_SERVER_ERROR) {
+                LoginFormError.ServerUnavailable
+            } else {
+                serverMessageOrUnexpected(error.message)
+            },
+        )
         is DomainError.Unknown -> copy(isLoading = false, formError = LoginFormError.Unexpected)
     }
+
+    private fun serverMessageOrUnexpected(message: String): LoginFormError =
+        if (message.isBlank() || message.startsWith(HTTP_PREFIX)) LoginFormError.Unexpected else LoginFormError.Server(message)
 
     private fun EmailInputError.toFieldError(): LoginFieldError = when (this) {
         EmailInputError.REQUIRED -> LoginFieldError.Required
@@ -134,5 +148,7 @@ class LoginViewModel @Inject constructor(
         const val KEY_EMAIL = "login_email"
         const val FIELD_EMAIL = "email"
         const val FIELD_PASSWORD = "password"
+        const val HTTP_SERVER_ERROR = 500
+        const val HTTP_PREFIX = "HTTP "
     }
 }

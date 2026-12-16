@@ -52,6 +52,24 @@ class NetworkErrorMapperTest {
     }
 
     @Test
+    fun frameworkExceptionBody_withoutEnvelope_keepsItsMessage() {
+        // Shape returned by stg on 2026-12-16 when Passport keys were misconfigured.
+        val body = """{"message":"Invalid key supplied","exception":"LogicException","trace":[]}"""
+
+        val failure = mapper.map(httpException(500, body)) as ApiResult.HttpError
+
+        assertEquals(500, failure.code)
+        assertEquals("Invalid key supplied", failure.message)
+    }
+
+    @Test
+    fun unparseableBody_neverYieldsBlankMessage() {
+        val failure = mapper.map(httpException(502, "<html>Bad gateway</html>")) as ApiResult.HttpError
+
+        assertTrue(failure.message.isNotBlank())
+    }
+
+    @Test
     fun rateLimited_usesEnvelopeMessage() {
         val result = mapper.map(httpException(429, """{"status":false,"code":429,"message":"Too many attempts.","data":{}}"""))
 

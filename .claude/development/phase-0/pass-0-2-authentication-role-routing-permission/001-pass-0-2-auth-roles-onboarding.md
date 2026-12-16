@@ -121,8 +121,19 @@ fun map(user: AuthUser): UserRole {
   - `EvaluateOnboardingUseCaseTest` (5).
   - `UserRoleMapperTest` (5).
   - `ValidateLoginInputUseCaseTest` (4).
-- **Still to do on a device (the DoD):** log in on stg, survive a token expiry, survive a cold restart, finish
-  onboarding, and land on the right shell for each role.
+- **Device smoke test (2026-12-16, vivo V2431, Android 15 / API 35, 720p, low-end Unisoc):**
+  - `stgDebug`, a debug-key-signed `stgRelease` (R8) and `prodDebug` all install, side by side.
+  - Cold start: release 0.45–0.71 s; debug about 1.0 s (2.6 s on the first launch after install).
+  - Login screen: 3.1% janky frames, p50 10 ms; 74 MB PSS.
+  - Debug StrictMode found no main-thread disk or network work at startup.
+  - Passed: empty-field errors, offline message, R8 network/error path, landscape, process death (email kept,
+    password cleared).
+  - **Fixed after the test:** a 5xx response whose body isn't the CRM envelope showed an **empty** error box. The
+    mapper now never yields a blank message, and Login shows a fixed "server problem" text for 5xx (+3 tests).
+- **Blocked by the backend:** stg `POST auth/login` returns 500 `LogicException: Invalid key supplied` (Passport
+  keys misconfigured) for every request. Debug output with stack traces is also enabled on stg. Login success,
+  token refresh, session restore, onboarding and role shells can't be checked on a device until this is fixed.
+- `prodDebug` crashes on launch with the intended G-01 fail-fast (`BASE_URL` empty).
 
 ## Changed Files
 | Area | Files |

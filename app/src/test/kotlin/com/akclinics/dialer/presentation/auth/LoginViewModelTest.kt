@@ -70,7 +70,10 @@ class LoginViewModelTest {
             DomainError.RateLimited("Too Many Attempts.") to LoginFormError.TooManyAttempts,
             DomainError.AccountInactive to LoginFormError.AccountInactive,
             DomainError.NetworkUnavailable to LoginFormError.Offline,
-            DomainError.ServerError(500, "Server error") to LoginFormError.Server("Server error"),
+            DomainError.ServerError(500, "Invalid key supplied") to LoginFormError.ServerUnavailable,
+            DomainError.ServerError(503, "") to LoginFormError.ServerUnavailable,
+            DomainError.Forbidden("Your account cannot use the dialer.") to LoginFormError.Server("Your account cannot use the dialer."),
+            DomainError.Forbidden("HTTP 403") to LoginFormError.Unexpected,
         )
         fillValid()
         cases.forEach { (error, expected) ->

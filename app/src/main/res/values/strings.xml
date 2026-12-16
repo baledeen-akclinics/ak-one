@@ -23,6 +23,7 @@
     <string name="login_error_too_many_attempts">Too many attempts. Wait a minute and try again.</string>
     <string name="login_error_account_inactive">This account is disabled. Contact your administrator.</string>
     <string name="login_error_offline">No internet connection. Check your network and try again.</string>
+    <string name="login_error_server_unavailable">The AK Clinics server is having a problem. Please try again in a few minutes.</string>
     <string name="login_error_unexpected">Something went wrong. Please try again.</string>
     <string name="login_session_expired">Your session has expired. Please sign in again.</string>
 

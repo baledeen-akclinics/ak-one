@@ -47,11 +47,13 @@ class NetworkErrorMapper @Inject constructor(
             }
         }
         val envelope = rawBody?.let(::decodeEnvelopeOrNull)
-        return fromEnvelope(
-            code = exception.code(),
-            message = envelope?.message?.takeIf(String::isNotBlank) ?: exception.message(),
-            data = envelope?.data,
-        )
+        // Never blank: envelope message, then a bare framework "message" (e.g. a Laravel exception body without
+        // the CRM envelope), then the HTTP reason phrase, then the status code.
+        val message = envelope?.message?.takeIf(String::isNotBlank)
+            ?: rawBody?.let(::bareMessageOrNull)
+            ?: exception.message().takeIf(String::isNotBlank)
+            ?: "HTTP ${exception.code()}"
+        return fromEnvelope(code = exception.code(), message = message, data = envelope?.data)
     }
 
     private fun decodeEnvelopeOrNull(raw: String): ApiEnvelope<JsonElement>? = try {
@@ -59,6 +61,15 @@ class NetworkErrorMapper @Inject constructor(
     } catch (malformed: SerializationException) {
         null
     } catch (malformed: IllegalArgumentException) {
+        null
+    }
+
+    private fun bareMessageOrNull(raw: String): String? = try {
+        ((json.parseToJsonElement(raw) as? JsonObject)?.get(KEY_MESSAGE) as? JsonPrimitive)
+            ?.takeIf(JsonPrimitive::isString)
+            ?.content
+            ?.takeIf(String::isNotBlank)
+    } catch (malformed: SerializationException) {
         null
     }
 
@@ -77,6 +88,7 @@ class NetworkErrorMapper @Inject constructor(
     }
 
     private companion object {
+        const val KEY_MESSAGE = "message"
         const val KEY_ERRORS = "errors"
         const val KEY_MESSAGES = "messages"
     }
