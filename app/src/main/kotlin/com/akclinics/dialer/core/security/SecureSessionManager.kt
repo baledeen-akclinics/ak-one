@@ -86,6 +86,11 @@ class SecureSessionManager @Inject constructor(
         return updated.session?.accessToken == accessToken
     }
 
+    /** Replaces the stored user after `GET /auth/me`; no-op when signed out. */
+    suspend fun updateUser(user: SessionUser) {
+        update { current -> current.session?.let { current.copy(session = it.copy(user = user)) } ?: current }
+    }
+
     /** Signs out: removes tokens, user, device choices and config. The device id is kept. */
     suspend fun clearSession() {
         update { SecureStoreData(deviceId = it.deviceId) }
@@ -104,6 +109,10 @@ class SecureSessionManager @Inject constructor(
 
     suspend fun setOemRecordingDirUri(uri: String?) {
         update { it.copy(deviceSettings = it.deviceSettings.copy(oemRecordingDirUri = uri)) }
+    }
+
+    suspend fun setAllFilesAccessSkipped(skipped: Boolean) {
+        update { it.copy(deviceSettings = it.deviceSettings.copy(allFilesAccessSkipped = skipped)) }
     }
 
     suspend fun updateRuntimeConfig(config: RuntimeConfig) {

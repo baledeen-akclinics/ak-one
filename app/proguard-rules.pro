@@ -13,6 +13,11 @@
 -keep,includedescriptorclasses class com.akclinics.dialer.core.security.DeviceSettings { *; }
 -keep,includedescriptorclasses class com.akclinics.dialer.core.security.RuntimeConfig { *; }
 
+# Navigation 3 keys are serialized into saved state so back stacks survive process death.
+-keep,includedescriptorclasses class com.akclinics.dialer.presentation.navigation.AppRoute** { *; }
+-keep,includedescriptorclasses class com.akclinics.dialer.presentation.navigation.ShellTabKey** { *; }
+-keep,includedescriptorclasses class com.akclinics.dialer.presentation.navigation.ShellTab { *; }
+
 # Retrofit service interfaces.
 -keep,allowobfuscation interface com.akclinics.dialer.data.remote.api.** { *; }
 

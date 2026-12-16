@@ -6,6 +6,7 @@ import com.akclinics.dialer.core.network.ConnectivityNetworkMonitor
 import com.akclinics.dialer.core.network.NetworkConstants
 import com.akclinics.dialer.core.network.NetworkMonitor
 import com.akclinics.dialer.core.network.TokenAuthenticator
+import com.akclinics.dialer.data.remote.api.AuthApi
 import com.akclinics.dialer.data.remote.api.AuthRefreshApi
 import dagger.Binds
 import dagger.Module
@@ -100,6 +101,10 @@ abstract class NetworkModule {
         @Singleton
         fun provideRetrofit(okHttpClient: OkHttpClient, json: Json): Retrofit =
             buildRetrofit(okHttpClient, json)
+
+        @Provides
+        @Singleton
+        fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create(AuthApi::class.java)
 
         @Provides
         @Singleton

@@ -25,6 +25,16 @@ interface CallLogDao {
     @Query("UPDATE pending_call_logs SET sync_status = :status WHERE client_call_uuid = :clientCallUuid")
     suspend fun updateSyncStatus(clientCallUuid: String, status: SyncStatus)
 
+    /**
+     * Calls whose CRM form is still owed or unsent. Telephony call events (`event_sync_status`) are not counted
+     * while their endpoint is PENDING (G-18), otherwise logout could never succeed.
+     */
+    @Query(
+        "SELECT COUNT(*) FROM pending_call_logs " +
+            "WHERE sync_status != 'SYNCED' AND wrap_up_state IN ('AWAITING_FORM', 'SUBMITTED')",
+    )
+    suspend fun countUnsyncedForms(): Int
+
     @Query("SELECT COUNT(*) FROM pending_call_logs WHERE sync_status = :status")
     fun observeCountBySyncStatus(status: SyncStatus): Flow<Int>
 }

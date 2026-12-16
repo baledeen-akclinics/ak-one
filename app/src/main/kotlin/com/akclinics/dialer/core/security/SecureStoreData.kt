@@ -42,6 +42,8 @@ data class SessionUser(
 data class DeviceSettings(
     val selectedSimSubscriptionId: Int? = null,
     val oemRecordingDirUri: String? = null,
+    /** All Files Access skipped on a non-recording test device (harness Pass 0.2.2). */
+    val allFilesAccessSkipped: Boolean = false,
 )
 
 /** Business rule values; local defaults until `GET /auth/me` provides `config` (gap G-04). */

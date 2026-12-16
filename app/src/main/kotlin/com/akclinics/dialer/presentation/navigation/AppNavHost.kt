@@ -1,73 +1,77 @@
 package com.akclinics.dialer.presentation.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import com.akclinics.dialer.BuildConfig
-import com.akclinics.dialer.R
-import com.akclinics.dialer.core.designsystem.AKClinicsTheme
-import com.akclinics.dialer.core.designsystem.Spacing
-import kotlinx.serialization.Serializable
+import com.akclinics.dialer.core.designsystem.component.LoadingView
+import com.akclinics.dialer.presentation.AppUiState
+import com.akclinics.dialer.presentation.AppViewModel
+import com.akclinics.dialer.presentation.auth.LoginRoute
+import com.akclinics.dialer.presentation.auth.PermissionOnboardingRoute
 
-/** Temporary start destination. Pass 0.2 replaces it with Login, onboarding and the role-based shell. */
-@Serializable
-data object SetupShellKey : NavKey
-
-/** Navigation 3 host (decision 2026-12-15). Pass 0.2 adds logged-in / anonymous routing and per-tab stacks. */
+/**
+ * Root Navigation 3 host (decision 2026-12-15). The root back stack always holds exactly the destination that
+ * matches [AppUiState]: signing in, finishing onboarding, logging out or a session expiry swap it, so a
+ * signed-out user can never navigate back into the shell.
+ */
 @Composable
-fun AppNavHost(modifier: Modifier = Modifier) {
-    val backStack = rememberNavBackStack(SetupShellKey)
+fun AppNavHost(
+    modifier: Modifier = Modifier,
+    viewModel: AppViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onAppResumed()
+        onPauseOrDispose { }
+    }
+
+    val backStack = rememberNavBackStack(AppRoute.Splash)
+    val target = state.toRoute()
+    LaunchedEffect(target) {
+        if (backStack.lastOrNull() != target) {
+            backStack.add(target)
+            backStack.retainAll(listOf<NavKey>(target))
+        }
+    }
+
+    val activity = LocalActivity.current
     NavDisplay(
         backStack = backStack,
         modifier = modifier,
-        onBack = { backStack.removeLastOrNull() },
+        onBack = { activity?.finish() },
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator(),
+        ),
         entryProvider = entryProvider {
-            entry<SetupShellKey> {
-                SetupShellScreen(environmentLabel = BuildConfig.ENVIRONMENT_LABEL)
+            entry<AppRoute.Splash> { LoadingView() }
+            entry<AppRoute.Login> {
+                LoginRoute(sessionExpired = (state as? AppUiState.SignedOut)?.sessionExpired == true)
+            }
+            entry<AppRoute.PermissionOnboarding> {
+                PermissionOnboardingRoute(onCompleted = viewModel::onOnboardingCompleted)
+            }
+            entry<AppRoute.Home> {
+                (state as? AppUiState.Ready)?.let { ready -> MainShell(tabs = ready.tabs) }
             }
         },
     )
 }
 
-@Composable
-private fun SetupShellScreen(environmentLabel: String, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier = Modifier
-                .safeDrawingPadding()
-                .padding(Spacing.xl),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            Text(text = stringResource(R.string.shell_title), style = MaterialTheme.typography.headlineSmall)
-            Text(
-                text = stringResource(R.string.shell_environment, environmentLabel),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(R.string.shell_setup_ready),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun SetupShellScreenPreview() {
-    AKClinicsTheme { SetupShellScreen(environmentLabel = "STG") }
+private fun AppUiState.toRoute(): AppRoute = when (this) {
+    AppUiState.Loading -> AppRoute.Splash
+    is AppUiState.SignedOut -> AppRoute.Login
+    is AppUiState.NeedsOnboarding -> AppRoute.PermissionOnboarding
+    is AppUiState.Ready -> AppRoute.Home
 }

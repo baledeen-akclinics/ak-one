@@ -10,6 +10,7 @@ import com.akclinics.dialer.core.security.SessionEvent
 import com.akclinics.dialer.core.security.SessionEvents
 import com.akclinics.dialer.core.security.SessionUser
 import com.akclinics.dialer.data.remote.api.AuthRefreshApi
+import com.akclinics.dialer.testutil.InMemoryDataStore
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -18,10 +19,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -181,15 +178,5 @@ class TokenAuthenticatorTest {
         assertNull(server.takeRequest().getHeader("Authorization"))
         assertEquals(1, server.requestCount)
     }
-
-    /** Test-only DataStore: same model, in memory, no encryption (Tink and DataStore file moves need Android). */
-    private class InMemoryDataStore<T>(initial: T) : DataStore<T> {
-        private val state = MutableStateFlow(initial)
-        private val mutex = Mutex()
-
-        override val data: Flow<T> = state
-
-        override suspend fun updateData(transform: suspend (t: T) -> T): T =
-            mutex.withLock { transform(state.value).also { state.value = it } }
-    }
 }
+

@@ -21,6 +21,10 @@ interface RecordingDao {
     @Query("SELECT * FROM pending_recordings WHERE id = :id")
     suspend fun findById(id: Long): PendingRecordingEntity?
 
+    /** Recordings still on the device that the server has not confirmed. */
+    @Query("SELECT COUNT(*) FROM pending_recordings WHERE upload_status != 'UPLOADED' AND local_file_deleted = 0")
+    suspend fun countNotUploaded(): Int
+
     @Query("SELECT COUNT(*) FROM pending_recordings WHERE upload_status = :status")
     fun observeCountByStatus(status: RecordingUploadStatus): Flow<Int>
 }
