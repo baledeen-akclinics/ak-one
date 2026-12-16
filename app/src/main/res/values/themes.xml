@@ -2,7 +2,7 @@
 <resources>
 
     <!-- Window background uses the design-system page color so no white flash appears before Compose draws. -->
-    <style name="Theme.AKOne" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.AKClinicsDialer" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/ak_page</item>
     </style>
 </resources>

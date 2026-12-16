@@ -2,7 +2,7 @@
 <resources>
 
     <!-- Dark variant: dark window and dark system defaults; ak_page resolves to the dark page color. -->
-    <style name="Theme.AKOne" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.AKClinicsDialer" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ak_page</item>
     </style>
 </resources>

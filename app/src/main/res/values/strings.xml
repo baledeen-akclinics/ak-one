@@ -1,3 +1,14 @@
 <resources>
-    <string name="app_name">AK One</string>
+    <string name="app_name">AK Clinics Dialer</string>
+
+    <!-- Design-system components -->
+    <string name="ds_loading">Loading…</string>
+    <string name="ds_retry">Retry</string>
+    <string name="ds_confirm">Confirm</string>
+    <string name="ds_cancel">Cancel</string>
+
+    <!-- Placeholder shell until Pass 0.2 builds login and role navigation -->
+    <string name="shell_title">AK Clinics Dialer</string>
+    <string name="shell_environment">Environment: %1$s</string>
+    <string name="shell_setup_ready">Project setup is ready. Login and navigation arrive in Pass 0.2.</string>
 </resources>

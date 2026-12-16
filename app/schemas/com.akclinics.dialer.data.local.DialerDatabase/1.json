@@ -1,0 +1,705 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "ba2fdf0eebd54515718c412085a26205",
+    "entities": [
+      {
+        "tableName": "leads",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `name` TEXT NOT NULL, `mobile` TEXT, `mobile_country_code` TEXT, `is_phone_masked` INTEGER NOT NULL, `phone_last10` TEXT, `alternate_mobile` TEXT, `alternate_mobile_country_code` TEXT, `email` TEXT, `gender` TEXT, `city` TEXT, `lead_status_id` INTEGER, `lead_status_name` TEXT, `lead_stage_id` INTEGER, `lead_stage_name` TEXT, `lead_owner_id` INTEGER, `lead_owner_name` TEXT, `procedure_category_id` INTEGER, `procedure_category_name` TEXT, `lead_source` TEXT, `followup_date` INTEGER, `created_at` INTEGER, `called_today` INTEGER NOT NULL, `today_call_status` TEXT, `description` TEXT, `in_dump1` INTEGER NOT NULL, `local_dirty` INTEGER NOT NULL, `cached_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mobile",
+            "columnName": "mobile",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mobileCountryCode",
+            "columnName": "mobile_country_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isPhoneMasked",
+            "columnName": "is_phone_masked",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phoneLast10",
+            "columnName": "phone_last10",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "alternateMobile",
+            "columnName": "alternate_mobile",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "alternateMobileCountryCode",
+            "columnName": "alternate_mobile_country_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "email",
+            "columnName": "email",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "gender",
+            "columnName": "gender",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "city",
+            "columnName": "city",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "leadStatusId",
+            "columnName": "lead_status_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "leadStatusName",
+            "columnName": "lead_status_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "leadStageId",
+            "columnName": "lead_stage_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "leadStageName",
+            "columnName": "lead_stage_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "leadOwnerId",
+            "columnName": "lead_owner_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "leadOwnerName",
+            "columnName": "lead_owner_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "procedureCategoryId",
+            "columnName": "procedure_category_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "procedureCategoryName",
+            "columnName": "procedure_category_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "leadSource",
+            "columnName": "lead_source",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "followupDate",
+            "columnName": "followup_date",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "calledToday",
+            "columnName": "called_today",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "todayCallStatus",
+            "columnName": "today_call_status",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "inDump1",
+            "columnName": "in_dump1",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localDirty",
+            "columnName": "local_dirty",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cachedAt",
+            "columnName": "cached_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_leads_lead_owner_id_lead_status_id",
+            "unique": false,
+            "columnNames": [
+              "lead_owner_id",
+              "lead_status_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_leads_lead_owner_id_lead_status_id` ON `${TABLE_NAME}` (`lead_owner_id`, `lead_status_id`)"
+          },
+          {
+            "name": "index_leads_phone_last10",
+            "unique": false,
+            "columnNames": [
+              "phone_last10"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_leads_phone_last10` ON `${TABLE_NAME}` (`phone_last10`)"
+          },
+          {
+            "name": "index_leads_followup_date",
+            "unique": false,
+            "columnNames": [
+              "followup_date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_leads_followup_date` ON `${TABLE_NAME}` (`followup_date`)"
+          }
+        ]
+      },
+      {
+        "tableName": "lead_statuses",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `name` TEXT NOT NULL, `color` TEXT NOT NULL, `is_lost` INTEGER NOT NULL, `max_followup_days` INTEGER, `followup_locked_to_appointment` INTEGER NOT NULL, `sort_index` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "color",
+            "columnName": "color",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isLost",
+            "columnName": "is_lost",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxFollowupDays",
+            "columnName": "max_followup_days",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "followupLockedToAppointment",
+            "columnName": "followup_locked_to_appointment",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sortIndex",
+            "columnName": "sort_index",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "procedure_categories",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `name` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "countries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`country_code` TEXT NOT NULL, `name` TEXT NOT NULL, `max_phone_length` INTEGER, PRIMARY KEY(`country_code`))",
+        "fields": [
+          {
+            "fieldPath": "countryCode",
+            "columnName": "country_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxPhoneLength",
+            "columnName": "max_phone_length",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "country_code"
+          ]
+        }
+      },
+      {
+        "tableName": "pending_call_logs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`local_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `client_call_uuid` TEXT NOT NULL, `lead_id` INTEGER, `phone_number` TEXT NOT NULL, `direction` TEXT NOT NULL, `dial_trigger` TEXT NOT NULL, `connection_status` TEXT NOT NULL, `duration_seconds` INTEGER NOT NULL, `started_at` INTEGER NOT NULL, `ended_at` INTEGER NOT NULL, `call_summary` TEXT, `lead_status_id` INTEGER, `followup_date` INTEGER, `procedure_category_id` INTEGER, `extra_fields_json` TEXT, `wrap_up_state` TEXT NOT NULL, `sync_status` TEXT NOT NULL, `server_call_log_id` INTEGER, `call_type` TEXT NOT NULL, `ring_started_at` INTEGER, `answered_at` INTEGER, `ring_duration_seconds` INTEGER, `lead_source` TEXT, `sim_subscription_id` INTEGER, `event_sync_status` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "localId",
+            "columnName": "local_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientCallUuid",
+            "columnName": "client_call_uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "leadId",
+            "columnName": "lead_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "phoneNumber",
+            "columnName": "phone_number",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dialTrigger",
+            "columnName": "dial_trigger",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "connectionStatus",
+            "columnName": "connection_status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationSeconds",
+            "columnName": "duration_seconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "started_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAt",
+            "columnName": "ended_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "callSummary",
+            "columnName": "call_summary",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "leadStatusId",
+            "columnName": "lead_status_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "followupDate",
+            "columnName": "followup_date",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "procedureCategoryId",
+            "columnName": "procedure_category_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "extraFieldsJson",
+            "columnName": "extra_fields_json",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "wrapUpState",
+            "columnName": "wrap_up_state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncStatus",
+            "columnName": "sync_status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serverCallLogId",
+            "columnName": "server_call_log_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "callType",
+            "columnName": "call_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ringStartedAt",
+            "columnName": "ring_started_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "answeredAt",
+            "columnName": "answered_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "ringDurationSeconds",
+            "columnName": "ring_duration_seconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "leadSource",
+            "columnName": "lead_source",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "simSubscriptionId",
+            "columnName": "sim_subscription_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "eventSyncStatus",
+            "columnName": "event_sync_status",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "local_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_pending_call_logs_client_call_uuid",
+            "unique": true,
+            "columnNames": [
+              "client_call_uuid"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_pending_call_logs_client_call_uuid` ON `${TABLE_NAME}` (`client_call_uuid`)"
+          },
+          {
+            "name": "index_pending_call_logs_sync_status",
+            "unique": false,
+            "columnNames": [
+              "sync_status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pending_call_logs_sync_status` ON `${TABLE_NAME}` (`sync_status`)"
+          },
+          {
+            "name": "index_pending_call_logs_event_sync_status",
+            "unique": false,
+            "columnNames": [
+              "event_sync_status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pending_call_logs_event_sync_status` ON `${TABLE_NAME}` (`event_sync_status`)"
+          },
+          {
+            "name": "index_pending_call_logs_lead_id",
+            "unique": false,
+            "columnNames": [
+              "lead_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pending_call_logs_lead_id` ON `${TABLE_NAME}` (`lead_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "pending_recordings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `client_call_uuid` TEXT NOT NULL, `local_file_path` TEXT NOT NULL, `file_size_bytes` INTEGER NOT NULL, `upload_status` TEXT NOT NULL, `server_recording_id` INTEGER, `local_file_deleted` INTEGER NOT NULL, `attempt_count` INTEGER NOT NULL, `created_at` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientCallUuid",
+            "columnName": "client_call_uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localFilePath",
+            "columnName": "local_file_path",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileSizeBytes",
+            "columnName": "file_size_bytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uploadStatus",
+            "columnName": "upload_status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serverRecordingId",
+            "columnName": "server_recording_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "localFileDeleted",
+            "columnName": "local_file_deleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attemptCount",
+            "columnName": "attempt_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_pending_recordings_client_call_uuid",
+            "unique": true,
+            "columnNames": [
+              "client_call_uuid"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_pending_recordings_client_call_uuid` ON `${TABLE_NAME}` (`client_call_uuid`)"
+          },
+          {
+            "name": "index_pending_recordings_upload_status",
+            "unique": false,
+            "columnNames": [
+              "upload_status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pending_recordings_upload_status` ON `${TABLE_NAME}` (`upload_status`)"
+          }
+        ]
+      },
+      {
+        "tableName": "scheduled_calls",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `lead_id` INTEGER, `lead_name` TEXT, `phone` TEXT, `queue_type` TEXT NOT NULL, `sequence_order` INTEGER NOT NULL, `delay_minutes` INTEGER NOT NULL, `scheduled_for` INTEGER, `status` TEXT NOT NULL, `owner_user_id` INTEGER, `followup_status` TEXT, `attempt_count` INTEGER NOT NULL, `missed_count` INTEGER NOT NULL, `missed_at` INTEGER, `source_client_call_uuid` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "leadId",
+            "columnName": "lead_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "leadName",
+            "columnName": "lead_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "phone",
+            "columnName": "phone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "queueType",
+            "columnName": "queue_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequenceOrder",
+            "columnName": "sequence_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "delayMinutes",
+            "columnName": "delay_minutes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scheduledFor",
+            "columnName": "scheduled_for",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ownerUserId",
+            "columnName": "owner_user_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "followupStatus",
+            "columnName": "followup_status",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "attemptCount",
+            "columnName": "attempt_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "missedCount",
+            "columnName": "missed_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "missedAt",
+            "columnName": "missed_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sourceClientCallUuid",
+            "columnName": "source_client_call_uuid",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_scheduled_calls_status_sequence_order",
+            "unique": false,
+            "columnNames": [
+              "status",
+              "sequence_order"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_scheduled_calls_status_sequence_order` ON `${TABLE_NAME}` (`status`, `sequence_order`)"
+          },
+          {
+            "name": "index_scheduled_calls_owner_user_id",
+            "unique": false,
+            "columnNames": [
+              "owner_user_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_scheduled_calls_owner_user_id` ON `${TABLE_NAME}` (`owner_user_id`)"
+          },
+          {
+            "name": "index_scheduled_calls_phone",
+            "unique": false,
+            "columnNames": [
+              "phone"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_scheduled_calls_phone` ON `${TABLE_NAME}` (`phone`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ba2fdf0eebd54515718c412085a26205')"
+    ]
+  }
+}
