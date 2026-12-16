@@ -7,6 +7,7 @@
 - **Target / Proposed Backend Contract:** `.claude/backend/README_Backend.md` — anything not in `CRM_API_v1.md` is `PENDING` (Gap Register §4); never call or invent it.
 - **Coding Guardrails & Self-Audit Checklist:** `.claude/guardrails/guardrails.md`
 - **Design System:** `.claude/design/design-tokens.json` (source of truth) → Android resources (`ak_*` colors, `ak_radius_*` dimens, `@font/inter`) → mapping rules in `.claude/design/DESIGN_SYSTEM.md`. Never hardcode hex colors, radii, or fonts in Kotlin.
+- **Future Contact-Centre Scope (do NOT implement):** `.claude/roadmap/FUTURE_CONTACT_CENTRE.md` — IVR, queues, routing, Listen/Whisper/Barge, predictive dialling and other cloud-telephony items deferred on 2026-12-16; Phases 0–6 must only respect its forward-compatibility rules.
 - **Confirmed Decisions:** `harness.md` §0.3 Decision Log (package `com.akclinics.dialer`, SDK 26/34/37, Navigation 3, flavors `stg`/`prod`, DataStore + Tink session storage, no FCM).
 
 Always follow the strict Pass-by-Pass execution discipline, exact API/DTO contracts, and Android OS guardrails in `.claude/harness/harness.md` (`CallLog.Calls.DURATION` talk-time detection, OEM recording scan + verified deletion via `WorkManager`, `TelecomManager.placeCall()` foreground-service auto-dialing, idempotent `client_call_uuid` Room persistence, sequential auto-call safety, and role-gated Media3 playback).

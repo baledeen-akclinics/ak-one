@@ -103,7 +103,7 @@ Server rules: follow-up must be **10:00–19:00** and ≤ status `max_followup_d
 | G-04 | Pass 0.2 | Runtime config (`idle_timeout_seconds`, `heartbeat_interval_seconds`, `default_scheduler_delay_minutes`, calling hours) — proposed in `GET /users/me` | Missing on `/auth/me` |
 | G-05 | Pass 0.2 | Device binding (`device_id` on login / `X-Device-Id`), `team_id`, `team_name`, `assigned_sim_number` on user | Missing |
 | G-06 | Pass 1.1 | Campaigns (`GET /campaigns`, `/campaigns/{id}/leads`) | **Closed 2026-12-15:** Swagger confirmed complete; Today Calling Dump 1 is the agent list (no campaigns) |
-| G-07 | Pass 1.1/1.2 | Create lead for unknown inbound caller (`POST /leads`); optional `GET /leads/{id}` | Partial: detail via `leads/lookup`; status/follow-up updates via `POST leads/{lead}/call-logs`; create still missing |
+| G-07 | Pass 1.2/2.1 | Create lead for unknown inbound caller (`POST /leads`, server-side auto-assignment, phone dedupe) + `GET /lead-sources` master; optional `GET /leads/{id}`. **Priority raised 2026-12-16:** agents add leads manually for new inbound callers | Partial: detail via `leads/lookup`; status/follow-up updates via `POST leads/{lead}/call-logs`; create + lead-source master still missing |
 | G-08 | Pass 1.2 | Typed schema for call-log history items (`call_logs[]` is untyped `{}`) | Partial |
 | G-09 | Pass 2.1 | Call-log **idempotency key** (`client_call_uuid`), `direction`, `dial_trigger`, `started_at`, `ended_at`, `is_connected`, `duration_seconds`; **batch** endpoint; disposition/notes update on existing log (`PUT /calls/{id}`); logging of **unknown-number** calls (no lead id) | Partial (`POST /leads/{lead}/call-logs` only) |
 | G-10 | Pass 2.1 | Enum values for `cost_given_to_lead`, `is_kd_case`, `potential`, `is_interested`, `appointment_status`; KPI definitions of **Onboarded** and **High-Value** in CRM terms (grade / `potential` / `expected_patient_budget`). The disposition UI uses CRM grades directly (decided) | Missing (enums + KPI definitions) |
@@ -111,8 +111,13 @@ Server rules: follow-up must be **10:00–19:00** and ≤ status `max_followup_d
 | G-12 | Pass 3.x | Scheduler queue CRUD (`/scheduler/queue`) — backlog + missed incoming + requested callbacks | Missing |
 | G-13 | Pass 4.x | `PUT /agents/status`, `GET /agents/live-status`, WebSocket (`PING/PONG`, `AGENT_STATUS_*`, `QUEUE_SYNC_REQUIRED`, `ERROR`) | Missing |
 | G-14 | Pass 5.x | `GET /performance/me`, `GET /performance/team` (incl. teams list for selector) | Missing |
-| G-15 | Pass 6.1 | QA: list/filter calls with recordings (date/agent/campaign) and authenticated playback `file_url` | Missing |
+| G-15 | Pass 6.1 | QA: list/filter calls with recordings (date / agent / team / lead source / direction / call type / evaluated) and authenticated playback `file_url` | Missing |
 | G-16 | Pass 0.2 | Logout semantics for presence (`OFFLINE`) and FCM token | Not required now (no FCM — decision 2026-12-15) |
 | G-17 | Pass 2.1 | Server follow-up window 10:00–19:00 vs harness calling window 09:30–19:30 — confirm both | Needs confirmation |
+| G-18 | Pass 2.1 | **Telephony call events** for every call incl. missed / rejected / blocked / unknown number: `POST /call-events/batch`, idempotent on `client_call_uuid`, fields `call_type`, `ring_started_at`, `answered_at`, `ring_duration_seconds` (`README_Backend.md` B10) | Missing (added 2026-12-16) |
+| G-19 | Pass 3.1 | **Missed-call ownership & follow-up** on the scheduler queue: `owner_user_id`, `followup_status`, `attempt_count`, `missed_count`, `close_reason`, server-side reassignment + `QUEUE_SYNC_REQUIRED { reason: REASSIGNED }` (B6.1) | Missing (added 2026-12-16) |
+| G-20 | Pass 5.1–5.3 | Inbound KPIs on `/performance/*` and reports `GET /reports/inbound`, `/reports/missed-calls`, `/reports/lead-outcomes` (calls → appointments → walk-ins → conversions → revenue) (B8, B11) | Missing (added 2026-12-16) |
+| G-21 | Pass 5.1 / 6.1 | **QA evaluation scorecards**: active scorecard, create evaluation, list, agent acknowledge / dispute; QA role permissions (B12) | Missing (added 2026-12-16) |
+| G-22 | CRM web | Data export CSV / XLSX (`POST /exports`, `GET /exports/{id}`) — **not consumed by the Android app** (B13) | Missing (added 2026-12-16) |
 
 When a gap closes: update its row, update the harness coverage matrix (`harness.md` §3), and re-snapshot the Swagger.
