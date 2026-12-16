@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AK Clinics design tokens: theme-aware surface colors (DARK).
+  Only tokens that differ in dark mode are overridden here; the palette lives in values/colors.xml.
+  ak_divider has no dark value in the token source; it reuses the dark border color until design confirms one.
+-->
+<resources>
+    <color name="ak_page">#FF151521</color>
+    <color name="ak_surface">#FF1E1E2D</color>
+    <color name="ak_text">#FFFFFFFF</color>
+    <color name="ak_border">#FF2B2B40</color>
+    <color name="ak_divider">#FF2B2B40</color>
+</resources>

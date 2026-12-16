@@ -23,7 +23,13 @@ To ensure every stakeholder—from Clinic Management and Team Leaders to QA and 
 | Term | Business Definition |
 | :--- | :--- |
 | **Patient / Lead** | A prospective or existing clinic customer assigned to an agent for outreach, consultation booking, or follow-up. |
-| **Campaign** | A grouped list of leads organized by marketing source, treatment type, city, or operational priority (e.g., *Delhi Hair Transplant – Dec*, *PRP Enquiries*). |
+| **Campaign / Lead Source** | The marketing source a lead came from (e.g., *Google Ads*, *Meta – Hair Transplant*, *Website*). Leads are **not** assigned to campaigns: every fresh lead is auto-assigned to one agent by the CRM's internal business rules, and agents work their **daily dump** (Today Calling list) built from follow-up dates. For inbound tracking, a call's "inbound campaign" is the caller's CRM `lead_source` (decision 2026-12-16). |
+| **Lead Intake** | Leads enter the CRM in two ways: **automatically** from digital marketing (Google Ads, Meta Ads – Facebook / Instagram, website forms) and **manually**, when an agent creates a lead for a new patient who called in. |
+| **Inbound Call Outcome** | How an incoming call to the agent's company SIM ended, read from the phone's call log: **Answered**, **Missed** (rang out or caller hung up while ringing), **Rejected** (agent declined), or **Blocked**. |
+| **Ringing Time** | Seconds an incoming call rang on the agent's phone before it was answered or ended. Never counted as talk time. |
+| **Missed-Call Callback** | A queue item created automatically for every missed or rejected inbound call, owned by the agent whose phone missed it, with a follow-up status (*Pending → Attempted → Connected → Closed*). |
+| **Progressive Dialling Session** | An agent-started run through their filtered Today Calling list: the app previews the next patient for a few seconds, then dials, and moves on only after the current call and its wrap-up finish. |
+| **QA Evaluation** | A scored review of a recorded call by the QA team against a standard scorecard, visible to the agent and their Team Leader. |
 | **Agent (Patient Advisor)** | Frontline clinic representative responsible for calling leads, understanding patient concerns, scheduling consultations, and onboarding clients. |
 | **Pending Backlog** | Leads assigned to an agent from a previous day (or earlier in the shift) that were not yet dialed or remained unconnected and still require outreach. |
 | **Callback / Missed Queue** | A dedicated priority list of patients who either called the agent's SIM and went unanswered, or spoke to the agent and explicitly asked for a callback later. |
@@ -96,6 +102,8 @@ The application enforces strict **hierarchical data visibility**. No user can vi
 * **Rich Patient Context:** Before dialing, the agent sees the patient's name, phone number, campaign source, lead tier, previous call count, last interaction notes, and scheduled follow-up date.
 * **One-Tap Auto-Dial:** Tapping any customer entry immediately places an outbound call using the company SIM—removing manual number entry and misdialing errors.
 * **Incoming Call Recognition:** When an existing patient calls the agent's company SIM, the app recognizes the number against the CRM lead list and logs the inbound conversation automatically.
+* **New Caller → New Lead:** When an unknown number calls and the agent speaks to them, the post-call form offers **Create Lead** (name, phone pre-filled, treatment interest, lead source, notes). The CRM then applies its normal lead auto-assignment rules.
+* **Note (2026-12-16):** The CRM exposes no campaign lists. The agent's list is the **Today Calling** daily dump, filterable by lead status, treatment and call status; each card shows the lead source.
 
 ### Module 3: Automated Call Scheduler (Backlog & Missed Callbacks)
 To guarantee that pending leads and requested callbacks are never forgotten, the app features a **Sequential Auto-Call Scheduler** covering two dedicated queues:
@@ -112,11 +120,21 @@ To guarantee that pending leads and requested callbacks are never forgotten, the
    > *"Upcoming Auto-Call: [Patient Name] (Pending Call #2) will be dialed automatically in 5 minutes."*
 5. **Continuous Clearing:** This chain repeats smoothly until every pending backlog lead and callback is cleared.
 
+#### Dialling Modes Supported on Company SIMs
+| Mode | How it works in the app |
+| :--- | :--- |
+| **Manual** | Agent taps **Call** on any lead. |
+| **Preview** | Agent sees the full patient context (status, treatment, source, last notes, history) before tapping **Call**. |
+| **Progressive** | Agent starts a **Progressive Session** on their filtered Today Calling list. Each patient is previewed for a short countdown (default 15 s) with **Call Now / Skip / End Session**, then dialled. The next patient comes up only after the current call and its wrap-up are done. Same calling-hours, active-call and pause rules as the Auto-Call Scheduler. |
+| **Predictive** | Not possible on SIMs (needs several lines per agent). See `.claude/roadmap/FUTURE_CONTACT_CENTRE.md`. |
+
 ### Module 4: Automated Call Tracking, Post-Call Disposition & Recording Lifecycle
 * **Simplified Call Outcome Capture:**
   * Every inbound and outbound call is automatically evaluated once it ends.
   * **Connected (`Yes`):** Exact conversation duration (in minutes and seconds) is recorded automatically.
   * **Not Connected (`No`):** Marked cleanly as not connected with `0` talk duration.
+  * **Inbound outcome:** Every incoming call is also classified as **Answered**, **Missed**, **Rejected** or **Blocked**, with its **ringing time**, and synced to the CRM even when no post-call form is needed (missed and rejected calls).
+  * **Captured per call:** caller number, lead (if known), lead source, agent, direction, start / answer / end time, ringing time, talk duration, recording (supported handsets).
 * **Structured Post-Call Feedback (Two-Way CRM Sync):**
   * Immediately following a call, the agent updates the customer's disposition:
     * *What problem/treatment is the patient enquiring about?*
@@ -155,15 +173,42 @@ A dedicated **Performance Screen** gives agents self-accountability and gives ma
   * Total Talk Duration (cumulative connected hours/minutes)
   * **Average Call Duration**:
     $$\text{Average Call Duration} = \frac{\text{Total Talk Duration}}{\text{Connected Calls}}$$
+* **Inbound Handling:**
+  * Inbound Calls Received, Answered, Missed, Rejected
+  * **Inbound Answer Rate (%)** = Answered ÷ Inbound Received × 100
+  * Average Ringing Time (answered inbound calls)
 * **Queue Discipline:**
   * Pending Backlog Calls Cleared
   * Missed / Callback Requests Completed
+  * Missed Calls Still Open, and the oldest one's age
 * **Sales & Business Impact:**
   * Total Customers Onboarded (Conversions)
   * **High-End / High-Value Clients Onboarded**
   * Total Converted Deal / Package Value (optional revenue tracking)
 * **Time Utilization:**
   * Total Active Online Time vs. Total Idle Time
+
+### Module 7: Inbound Call Tracking & Missed-Call Ownership
+* **Complete inbound visibility on the agent's SIM:** every incoming call is logged with its outcome (Answered / Missed / Rejected / Blocked), ringing time, talk duration, caller number, lead and lead source.
+* **Automatic missed-call callbacks:** each missed or rejected inbound call creates a callback item owned by that agent, entered into the Missed / Callback queue and dialled by the Auto-Call Scheduler.
+* **Follow-up status & ageing:** each callback moves *Pending → Attempted → Connected → Closed*, shows how long ago the patient called, and counts attempts. If the patient calls back and connects first, the item closes automatically.
+* **Reassignment:** the CRM can move an open callback to another agent (e.g., the owner is offline or on leave, or the callback is older than the agreed limit). The app picks up the change on its next queue sync.
+* **Inbound "campaign":** a call is tagged with the caller's CRM `lead_source`. Calls from unknown numbers are tagged once the agent creates the lead.
+
+### Module 8: Inbound, Lead-Source & Lead-Outcome Reports (Team Leader / Supervisor / Admin / QA)
+* **Inbound report** grouped by agent, team or lead source: received, answered, missed, rejected, answer rate, average ringing time, average talk time.
+* **Missed-call ageing report:** open callbacks with owner, age, attempts and status.
+* **Lead outcome report:** calls → appointments → walk-ins → conversions → revenue, by lead source and by agent, built from the CRM's existing appointment and revenue records.
+* All reports are built centrally in the CRM from synced call data, never on the phone.
+
+### Module 9: QA Call Review & Evaluation
+* **QA login** with its own role: search calls by date, agent, team, lead source, direction, outcome and recording availability; play recordings in-app (no download or sharing).
+* **Evaluation scorecard:** QA scores a call against the standard parameters, adds comments and marks critical failures. The agent sees their evaluations and acknowledges them; Team Leaders see their team's.
+* **AI transcription and automatic QA scoring** remain Phase 2 (parked).
+
+### Module 10: CRM Synchronisation & Data Export
+* All calls, call outcomes, dispositions, recordings and presence sync to the CRM automatically (offline-safe, no duplicates).
+* **Data export** (CSV / Excel of call logs, inbound, ageing and lead-outcome reports) is done by authorised roles from the **CRM web panel**, not from the Android app, so patient data never leaves through agent phones.
 
 ---
 
@@ -182,7 +227,7 @@ A dedicated **Performance Screen** gives agents self-accountability and gives ma
 7. **Local Cleanup:** Once the recording uploads cleanly in the background, the phone deletes its local audio copy.
 
 ### Flow B: Regular Campaign Calling & Converting a High-Value Client (Agent)
-1. Agent opens an active campaign (e.g., *Delhi Premium Skin Care Leads*).
+1. Agent opens the **Today Calling** list and filters it (e.g., treatment *Skin Care*, not called today).
 2. Agent reviews a patient card and taps **Call**.
 3. Call connects; agent counsels the patient and secures a consultation booking/package commitment.
 4. After the call ends, the agent marks the lead status as **Onboarded**, flags the customer as **High-Value**, adds notes, and saves.
@@ -199,8 +244,20 @@ A dedicated **Performance Screen** gives agents self-accountability and gives ma
 3. At the end of the day, the Team Leader opens the **Team Performance Screen** to compare total calls, talk duration, pending calls cleared, and high-value conversions across all 10 agents.
 
 ### Flow E: Call Quality Review (QA Team)
-1. QA logs in and filters calls by date, agent, or campaign.
+1. QA logs in and filters calls by date, agent, team, or lead source.
 2. QA selects a connected call, listens to the uploaded recording, and cross-checks whether the agent's logged CRM notes accurately match what the patient actually requested.
+3. QA fills the evaluation scorecard and saves it. The agent sees the score and comments and acknowledges them; the Team Leader uses it for coaching.
+
+### Flow F: Missed Inbound Call to Callback (Agent / Team Leader)
+1. A patient calls the agent's company SIM while the agent is on another call; the call rings for 25 seconds and is missed.
+2. The app logs **Inbound – Missed (rang 25 s)** with the caller's lead and lead source, and creates a **Missed-Call Callback** owned by the agent.
+3. The Auto-Call Scheduler alerts the agent and dials the patient back after the current wrap-up; the callback moves to *Attempted*, then *Connected* when the patient answers.
+4. If the agent goes offline with callbacks still open, the CRM reassigns them and the Team Leader sees them on the missed-call ageing report.
+
+### Flow G: New Patient Calls In (Agent)
+1. An unknown number calls; the agent answers and talks for 4 minutes.
+2. The post-call form opens with **Create Lead** (phone pre-filled). The agent enters name, treatment interest, lead source and notes.
+3. The CRM creates the lead, applies its assignment rules, and links this call to the new lead.
 
 ---
 
@@ -235,6 +292,12 @@ To ensure the app behaves responsibly in real clinic operations and leaves zero 
    * Minimizing the app without activity transitions the agent to `Idle` after the configured threshold.
    * Closing the app, disabling internet, or turning off the phone automatically marks the agent `Offline` after a short grace period.
 
+9. **No Lost Inbound Calls:**
+   * Every missed or rejected inbound call on a company SIM becomes a callback item with an owner. It is closed only when the patient is reached, the patient calls back and connects, or a Team Leader closes it with a reason.
+
+10. **Progressive Dialling Safety:**
+    * A Progressive Session never dials while the agent is on a call, before wrap-up is done, outside calling hours, or while paused. Every preview offers **Skip** and **End Session**.
+
 ---
 
 ## 7. Delivery Phases & Scope Boundaries
@@ -249,6 +312,8 @@ To deliver business value fast without overcomplicating initial rollout, impleme
 * Automated **Connected / Not Connected** detection & exact **Talk Duration** logging.
 * Automatic call recording capture, background upload, and local storage cleanup *(on supported company phone models)*.
 * Post-call CRM feedback & status synchronization.
+* Inbound call outcome (Answered / Missed / Rejected / Blocked) and ringing time on every incoming call *(added 2026-12-16)*.
+* Create Lead for new inbound callers *(added 2026-12-16; needs the CRM create-lead endpoint)*.
 
 ### Phase 1 (Weeks 2–3 — Visibility, Performance & CRM Optimization)
 * Real-time **Agent Live Status** (`Online`, `Idle`, `On Call`, `Offline`) with hierarchical Team Leader / Supervisor / Admin visibility.
@@ -256,6 +321,13 @@ To deliver business value fast without overcomplicating initial rollout, impleme
 * CRM data cleanup (phone normalization, deduplication, standardized dispositions).
 * Rule-based Lead Scoring per caller.
 * Website conversion & lead-funnel audit with actionable recommendations.
+* *Added 2026-12-16 (inbound requirements review):*
+  * Missed-call callback ownership, follow-up status, ageing and CRM reassignment.
+  * Progressive Dialling Session on the Today Calling list.
+  * Inbound KPIs on agent and team performance screens.
+  * Inbound, missed-call ageing and lead-outcome (call → appointment → walk-in → conversion → revenue) reports.
+  * QA call search, in-app playback and evaluation scorecard.
+  * Data export from the CRM web panel (backend scope).
 
 ### Phase 2 (Future / Parked Scope)
 * **WhatsApp & Omnichannel Chat/Call Logs:** Currently handled via AK Clinics' existing omnichannel inbox; deeper integration or WhatsApp call tracking is deferred until Phases 0–1 are stable in daily operation.
@@ -265,6 +337,7 @@ To deliver business value fast without overcomplicating initial rollout, impleme
 ### Explicit Out-of-Scope Boundaries (For Clarity)
 * **No Carrier-Level Disconnect Codes:** System tracks *Connected* vs. *Not Connected* only (not carrier-level busy/switched-off/not-reachable sub-codes).
 * **No Live Call Whisper / Barge-In / Predictive Dialing:** Because calls run directly over standard company mobile SIMs rather than an enterprise PBX/GSM gateway, live supervisor audio barge-in and multi-line predictive dialing are intentionally excluded in favor of zero per-minute telecom API costs.
+* **No Contact-Centre Telephony Features (decision 2026-12-16):** AK Clinics uses no cloud telephony or PBX. These need one and are **out of scope** for all current phases: dedicated numbers for the 21 inbound campaigns, IVR, inbound queues, routing to available agents, priority routing to the top 10 advisors, abandoned-call and waiting-time tracking, recording of every call on any handset, supervisor Listen / Whisper / Barge, predictive dialling, tracked transfer and hold, live queue wallboard, and 30 simultaneous calls on 19 phones (one SIM = one active call). What is needed to deliver them later is in `.claude/roadmap/FUTURE_CONTACT_CENTRE.md`.
 * **Hardware Dependency for Call Recording:** Seamless automatic call recording relies on company phones supporting native manufacturer auto-recording (such as Samsung, Vivo, Oppo/Realme/OnePlus with ODialer, or MIUI Dialer). Standard stock Google Dialer devices restrict third-party recording access.
 
 ---
@@ -280,3 +353,9 @@ Before locking version 1.0 of these operational rules, the following business pa
 5. **High-Value Client Definition:** What exact business rule defines a **High-Value Client** on the Performance KPI screen (e.g., treatment package above ₹50,000, specific procedures like Hair Transplant, or manually tagged by the agent/CRM)?
 6. **Recording Retention Policy:** How long should uploaded call recordings be retained on central storage before automatic archival/deletion (e.g., *6 months* as mentioned originally)?
 7. **Post-Call Wrap-Up Requirement:** Should the next scheduled 5-minute countdown start immediately when a call disconnects, or only *after* the agent submits the post-call CRM feedback form?
+8. **Inbound Campaigns ↔ Lead Sources:** Which CRM `lead_source` values make up the 21 inbound campaigns, so inbound reports group calls correctly?
+9. **Missed-Call Reassignment:** After how many hours (or on which events, e.g. owner offline / on leave) should an open missed-call callback move to another agent, and to whom (Team Leader picks, round robin)?
+10. **Progressive Preview Time:** How many seconds should each patient be previewed before a Progressive Session dials (default **15 s**)?
+11. **QA Scorecard:** Which parameters, weights, pass mark and critical-failure items make up the evaluation form, and how many calls per agent per week does QA review?
+12. **Handset Models:** Which company phone models will agents use? Recording coverage depends on the OEM recorder.
+13. **Data Export:** Which reports may be exported, in which format (CSV / Excel), and by which roles?

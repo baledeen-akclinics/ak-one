@@ -13,17 +13,19 @@ Split every screen into two composables:
 1. **Route / Stateful Composable:** Injects `@HiltViewModel`, collects `uiState` via `collectAsStateWithLifecycle()`, handles navigation/one-off effects, and forwards callbacks.
 2. **Stateless Content Composable:** Accepts pure `uiState` and lambda callbacks (`onCallClick: (String) -> Unit`). Easy to `@Preview` and test with `createComposeRule()`.
 
+Navigation uses **Jetpack Navigation 3** (see the `navigation-3` skill): routes are `@Serializable` `NavKey`s, the app owns the back stack (`rememberNavBackStack`), and `NavDisplay`'s `entryProvider` calls the `*Route` composable. Route composables receive navigation as lambdas (`onLeadClick: (Long) -> Unit`) — never a back stack or `NavController`. `hiltViewModel()` comes from `androidx.hilt:hilt-lifecycle-viewmodel-compose`; add `rememberViewModelStoreNavEntryDecorator()` so each entry gets its own ViewModel scope. Bottom sheets/dialogs (e.g. `PostCallDispositionBottomSheet`) use Nav3 scene strategies (`bottomsheet` / `dialog` recipes).
+
 ```kotlin
 @Composable
-fun CampaignListRoute(
-    onCampaignClick: (String) -> Unit,
-    viewModel: CampaignListViewModel = hiltViewModel(),
+fun TodayCallingRoute(
+    onLeadClick: (Long) -> Unit,
+    viewModel: TodayCallingViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    CampaignListScreen(
+    TodayCallingScreen(
         uiState = uiState,
         onRefresh = viewModel::refresh,
-        onCampaignClick = onCampaignClick,
+        onLeadClick = onLeadClick,
     )
 }
 ```
@@ -43,7 +45,7 @@ fun CampaignListRoute(
 
 ## 4. Lists, Performance & Modifiers
 
-- Always supply stable, unique `key = { item -> item.id }` and `contentType = { ... }` in `LazyColumn` / `LazyRow` items (lead lists, campaign cards, live agent status boards, call history timelines).
+- Always supply stable, unique `key = { item -> item.id }` and `contentType = { ... }` in `LazyColumn` / `LazyRow` items (Today Calling lead lists, live agent status boards, call history timelines).
 - Every public composable must accept `modifier: Modifier = Modifier` as its first optional parameter, and apply it only to the root layout node.
 - Pass `Modifier` into `Scaffold` and respect `innerPadding` (plus `imePadding()` for forms/bottom sheets). See the `edge-to-edge` and `jetpack-compose-performance` skills for insets and stability details.
 

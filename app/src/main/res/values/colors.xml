@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AK Clinics design tokens: colors (light / default).
+  Source of truth: .claude/design/design-tokens.json. Mapping rules: .claude/design/DESIGN_SYSTEM.md.
+  Theme-aware surface tokens (ak_page, ak_surface, ak_text, ak_border, ak_divider) are overridden in values-night.
+-->
+<resources>
+    <!-- Brand & intent palette (same in light and dark) -->
+    <color name="ak_primary">#FF009EF7</color>
+    <color name="ak_primary_pressed">#FF0095E8</color>
+    <color name="ak_on_primary">#FFFFFFFF</color>
+    <color name="ak_success">#FF50CD89</color>
+    <color name="ak_info">#FF7239EA</color>
+    <color name="ak_warning">#FFFFC700</color>
+    <color name="ak_danger">#FFF1416C</color>
+
+    <!-- Neutral gray scale -->
+    <color name="ak_gray_100">#FFF9F9F9</color>
+    <color name="ak_gray_200">#FFF4F4F4</color>
+    <color name="ak_gray_300">#FFE1E3EA</color>
+    <color name="ak_gray_400">#FFB5B5C3</color>
+    <color name="ak_gray_500">#FFA1A5B7</color>
+    <color name="ak_gray_600">#FF7E8299</color>
+    <color name="ak_gray_700">#FF5E6278</color>
+    <color name="ak_gray_800">#FF3F4254</color>
+    <color name="ak_gray_900">#FF181C32</color>
+
+    <!-- Theme-aware surface tokens: LIGHT -->
+    <color name="ak_page">#FFE9ECEF</color>
+    <color name="ak_surface">#FFFFFFFF</color>
+    <color name="ak_text">#FF181C32</color>
+    <color name="ak_border">#FFF4F4F4</color>
+    <color name="ak_divider">#FFD1D5DB</color>
+
+    <!-- Semantic aliases: agent live status (harness Pass 0.1.4) -->
+    <color name="ak_status_online">@color/ak_success</color>
+    <color name="ak_status_on_call">@color/ak_primary</color>
+    <color name="ak_status_idle">@color/ak_warning</color>
+    <color name="ak_status_offline">@color/ak_gray_500</color>
+    <color name="ak_high_value">@color/ak_warning</color>
+    <color name="ak_error">@color/ak_danger</color>
+</resources>
