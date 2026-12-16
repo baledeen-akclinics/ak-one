@@ -1,0 +1,13 @@
+#!/bin/sh
+# Generates the dev changelog doc for the commit just made (when the author did not include one) and amends it
+# into that same commit. Skipped during merge/rebase/cherry-pick, for docs(dev)/Merge/Revert commits, and for the
+# amend it performs itself (AK_DOCS_AMENDING=1). Set AK_SKIP_DEV_DOCS=1 to bypass.
+if [ "${AK_SKIP_DEV_DOCS:-0}" = "1" ] || [ "${AK_DOCS_AMENDING:-0}" = "1" ]; then
+  exit 0
+fi
+
+SCRIPT_PATH=".claude/scripts/generate-dev-docs.mjs"
+if [ -f "$SCRIPT_PATH" ] && command -v node >/dev/null 2>&1; then
+  node "$SCRIPT_PATH" --post-commit || echo "[dev-changelog-docs] Doc generation failed; pre-push will retry." >&2
+fi
+exit 0

@@ -46,13 +46,22 @@ Every document MUST include:
 
 ## 4. Automatic Hook Workflow (Commit & Push)
 
-This repository wires `.githooks/pre-commit` and `.githooks/pre-push` to `.claude/scripts/generate-dev-docs.mjs`:
+This repository wires three hooks in `.githooks/` (enable once per clone: `git config core.hooksPath .githooks`, Node on `PATH`) to `.claude/scripts/generate-dev-docs.mjs`:
 
-- **Before committing as an AI agent (preferred):** Author the detailed doc under `.claude/development/{phase-number}/{feature-module}/` following Sections 1–3, verify every file is `<= 250` lines, and `git add` it alongside your code changes before running `git commit`.
-- **On every `git commit` (`pre-commit` hook):**
-  - If a `.claude/development/.../*.md` file is already staged in the commit, the hook validates the `<= 250`-line limit (auto-splitting if exceeded) and preserves your custom doc.
-  - If no `.claude/development/` doc is staged yet, the hook automatically runs `node .claude/scripts/generate-dev-docs.mjs --staged` and `git add`s the generated file(s) directly into that commit.
-- **On every `git push` (`pre-push` hook):**
-  - Scans all unpushed commits in the push range (`<remote_sha>..HEAD`), verifies that every non-doc commit has corresponding documentation under `.claude/development/` and that all `.claude/development/**/*.md` files are `<= 250` lines.
-  - If any commit missed doc generation (e.g., committed with `--no-verify`), `pre-push` generates the missing docs, commits them (`docs(dev): ...`), and exits non-zero once so the updated branch is pushed on re-run.
-- **Emergency bypass:** Set `AK_SKIP_DEV_DOCS=1` to skip hook execution when performing history surgery (`merge` / `rebase` / `cherry-pick` already auto-skip).
+| Hook | Mode | What it does |
+| :--- | :--- | :--- |
+| `pre-commit` | `--staged` | Checks that any `.claude/development/**/*.md` the author staged is `<= 250` lines. Longer files are split into `-part-N.md` and re-staged. It never generates docs, because the commit message does not exist yet at this point. |
+| `post-commit` | `--post-commit` | If the commit has no dev doc, generates **one** doc for the whole commit and amends it into that same commit (`--amend --no-edit --no-verify`, guarded by `AK_DOCS_AMENDING=1`). Skipped for `Merge`, `Revert` and `docs(dev):` commits and during merge, rebase or cherry-pick. |
+| `pre-push` | `--verify-push` | Splits any over-long doc, then generates docs for pushed commits that have neither a doc in the commit nor their short SHA in an existing doc. It commits them as `docs(dev): add missing development changelog docs` and stops the push once; push again. |
+
+**Where a commit is filed** (first match wins):
+1. `[phase-N/feature]` or `[tooling/feature]` in the message.
+2. `Pass X.Y` in the message → `phase-X/pass-X-Y-<harness pass title>/`. The title, modules, feature list and DoD are read from `.claude/harness/harness.md`.
+3. `Phase N` in the message, or a branch named `phase-N` → `phase-N/<dominant module>`.
+4. Directory-based path rules (majority of changed files). They match whole directory segments such as `/telephony/` or `/presentation/settings/`, never class-name substrings like `Lead` or `Recording`.
+
+**Commit message tips:** put the pass in the subject (`Pass 1.2: lead detail screen`) and add a `Verified: gradlew …` line to the body, which the doc copies into its Verification section.
+
+**Preferred for AI agents:** write the doc by hand (Sections 1–3, the real "why", meaningful diagrams), `git add` it with the code, then commit. The hooks keep a doc that is already in the commit and only check its length. Generated docs are a fallback and say so in their Status line.
+
+**Bypass:** set `AK_SKIP_DEV_DOCS=1` for history surgery. Merge, rebase and cherry-pick are skipped automatically.

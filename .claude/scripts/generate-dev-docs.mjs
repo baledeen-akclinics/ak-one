@@ -1,9 +1,20 @@
 #!/usr/bin/env node
 /**
- * Automatic feature/module & pass-wise development changelog doc generator.
- * - Stores docs under: .claude/development/{phase-number}/{feature-module}/{NNN}-{slug}.md
- * - Enforces hard <= 250 lines per file (splits into -part-2.md, -part-3.md, ... when exceeded).
- * - Invoked by .githooks/commit-msg (on every commit) and .githooks/pre-push (on every push).
+ * Development changelog doc generator (skill: .claude/skills/dev-changelog-docs).
+ *
+ * One document per commit, stored at .claude/development/{phase}/{feature}/{NNN}-{slug}.md, each file <= 250 lines.
+ *
+ * Modes:
+ *   --staged          pre-commit: enforce the 250-line limit on dev docs already staged by the author.
+ *   --post-commit     post-commit: if HEAD has no dev doc, generate one and amend it into HEAD.
+ *   --verify-push     pre-push: generate docs for pushed commits that have none (e.g. made with --no-verify).
+ *   --commit <sha>    print the doc that would be generated for <sha> (writes it to disk).
+ *
+ * Where a commit goes (first match wins):
+ *   1. "[phase-N/feature]" or "[tooling/feature]" in the message.
+ *   2. "Pass X.Y" in the message -> phase-X / pass-X-Y-<harness pass title>.
+ *   3. "Phase N" in the message, or a branch named phase-N -> phase-N / <dominant module>.
+ *   4. Path rules on directory boundaries (majority of changed files).
  */
 
 import { execFileSync } from "node:child_process";
@@ -12,14 +23,15 @@ import path from "node:path";
 
 const MAX_LINES = 250;
 const SPLIT_BODY_TARGET = 225;
+const MAX_LISTED_FILES = 70;
 const DEV_ROOT = path.join(".claude", "development");
+const HARNESS_PATH = path.join(".claude", "harness", "harness.md");
+const SKIP_MESSAGE = /^(Merge |Revert |docs\(dev\):)/i;
+
+// ---------------------------------------------------------------- git helpers
 
 function git(args, options = {}) {
-  return execFileSync("git", args, {
-    encoding: "utf8",
-    maxBuffer: 10 * 1024 * 1024,
-    ...options,
-  }).trimEnd();
+  return execFileSync("git", args, { encoding: "utf8", maxBuffer: 20 * 1024 * 1024, ...options }).trimEnd();
 }
 
 function gitSafe(args) {
@@ -30,565 +42,459 @@ function gitSafe(args) {
   }
 }
 
-function toPosix(p) {
-  return p.split(path.sep).join("/");
-}
+const toPosix = (p) => p.split(path.sep).join("/");
 
 function slugify(text, maxLen = 48) {
-  const cleaned = text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return (cleaned || "changes").slice(0, maxLen).replace(/-+$/g, "");
+  const cleaned = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const text2 = cleaned || "changes";
+  if (text2.length <= maxLen) return text2;
+  // Cut at the last word boundary so folder names never end mid-word.
+  const cut = text2.slice(0, maxLen + 1);
+  const boundary = cut.lastIndexOf("-");
+  return (boundary > 0 ? cut.slice(0, boundary) : text2.slice(0, maxLen)).replace(/-+$/g, "");
 }
 
-function parseExplicitPhaseTag(message) {
-  // Supports e.g. "[phase-2/recording-sync]" or "Pass 1.3" or "Phase 4"
-  const bracket = message.match(/\[(phase-\d+|tooling)\/([a-z0-9-]+)\]/i);
-  if (bracket) {
-    return { phase: bracket[1].toLowerCase(), feature: bracket[2].toLowerCase(), pass: null };
-  }
-  const passMatch = message.match(/\bpass\s+(\d+)\.(\d+)\b/i);
-  if (passMatch) {
-    return {
-      phase: `phase-${passMatch[1]}`,
-      feature: null,
-      pass: `Pass ${passMatch[1]}.${passMatch[2]}`,
-    };
-  }
-  const phaseMatch = message.match(/\bphase[\s-]+(\d+)\b/i);
-  if (phaseMatch) {
-    return { phase: `phase-${phaseMatch[1]}`, feature: null, pass: `Phase ${phaseMatch[1]}` };
-  }
-  return { phase: null, feature: null, pass: null };
-}
-
-function classifyFile(filePath, explicit) {
-  const p = toPosix(filePath);
-
-  if (explicit.phase && explicit.feature) {
-    return { phase: explicit.phase, feature: explicit.feature, pass: explicit.pass };
-  }
-
-  const rules = [
-    { re: /(^|\/)(scheduler|AutoCallAlarm|SchedulerRuleEngine|SchedulerQueue)/i, phase: "phase-3", feature: "auto-call-scheduler", pass: "Phase 3" },
-    { re: /(^|\/)(presence|ws|DialerWebSocketManager|livestatus|AgentPresence|UserInteractionTracker)/i, phase: "phase-4", feature: "live-status-presence", pass: "Phase 4" },
-    { re: /(^|\/)(recording|OemRecordingLocator|FileStabilityChecker|RecordingUploadWorker|disposition|CallLogSyncWorker|CallApi)/i, phase: "phase-2", feature: "call-logging-recordings", pass: "Phase 2" },
-    { re: /(^|\/)(performance|PerformanceApi|AgentPerformance|TeamPerformance)/i, phase: "phase-5", feature: "performance-kpis", pass: "Phase 5" },
-    { re: /(^|\/)(settings|RecordingPlayerDialog|SettingsHealthScreen|proguard-rules\.pro|provision_agent_device)/i, phase: "phase-6", feature: "qa-player-diagnostics-rollout", pass: "Phase 6" },
-    { re: /(^|\/)(campaigns|telephony|SimDialerManager|CallMonitorService|CallLogReader|ActiveCallTracker|Campaign|Lead)/i, phase: "phase-1", feature: "campaigns-sim-dialer", pass: "Phase 1" },
-    { re: /(^|\/)(auth|LoginScreen|PermissionOnboarding|navigation|AppNavHost|MainNavigation)/i, phase: "phase-0", feature: "auth-navigation-onboarding", pass: "Pass 0.2" },
-    { re: /(^|\/)(data\/local|DialerDatabase|entity|dao|DatabaseModule)/i, phase: "phase-0", feature: "room-database-core", pass: "Pass 0.1" },
-    { re: /(^|\/)(core\/network|AuthInterceptor|TokenAuthenticator|NetworkModule|ApiResult)/i, phase: "phase-0", feature: "core-network-security", pass: "Pass 0.1" },
-    { re: /(^|\/)(core\/|di\/|designsystem|ui\/theme|DialerApplication|MainActivity)/i, phase: "phase-0", feature: "core-foundation-theme", pass: "Pass 0.1" },
-    { re: /(^|\/)(build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|libs\.versions\.toml|AndroidManifest\.xml|gradlew)/i, phase: "phase-0", feature: "android-gradle-setup", pass: "Pass 0.1" },
-    { re: /(^|\/)(src\/test\/|src\/androidTest\/)/i, phase: "phase-6", feature: "automated-tests", pass: "Pass 6.2" },
-    { re: /(^|\/)(\.claude\/skills\/|\.githooks\/|\.claude\/scripts\/|CLAUDE\.md|README\.md|\.gitignore)/i, phase: "tooling", feature: "repo-skills-automation", pass: "Tooling" },
-  ];
-
-  for (const rule of rules) {
-    if (rule.re.test(p)) {
-      return {
-        phase: explicit.phase || rule.phase,
-        feature: explicit.feature || rule.feature,
-        pass: explicit.pass || rule.pass,
-      };
-    }
-  }
-
-  return {
-    phase: explicit.phase || "phase-0",
-    feature: explicit.feature || "app-module",
-    pass: explicit.pass || "General",
-  };
-}
-
-function getNextSequence(dirPath) {
-  if (!fs.existsSync(dirPath)) return "001";
-  const entries = fs.readdirSync(dirPath);
-  let maxNum = 0;
-  for (const name of entries) {
-    const m = name.match(/^(\d{3})-/);
-    if (m) {
-      const n = Number.parseInt(m[1], 10);
-      if (n > maxNum) maxNum = n;
-    }
-  }
-  return String(maxNum + 1).padStart(3, "0");
-}
-
-function extractSymbolsFromDiff(diffText) {
-  const symbols = new Set();
-  const lines = diffText.split(/\r?\n/);
-  for (const line of lines) {
-    if (!line.startsWith("+") || line.startsWith("+++")) continue;
-    const code = line.slice(1).trim();
-    const m = code.match(
-      /^(?:@[\w.]+\s+)*(?:public|private|internal|protected|sealed|data|open|abstract|suspend|inline|override|\s)*(?:class|interface|object|enum class|fun|val|var)\s+([A-Za-z_][A-Za-z0-9_]*)/
-    );
-    if (m && m[1]) {
-      symbols.add(m[1]);
-    }
-  }
-  return [...symbols].slice(0, 12);
-}
-
-function extractMinimalCodeSnippet(files, diffGetter) {
-  const codeExts = new Set([".kt", ".java", ".kts", ".xml", ".pro", ".mjs", ".sh", ".ps1"]);
-  for (const f of files) {
-    const ext = path.extname(f.path).toLowerCase();
-    if (!codeExts.has(ext) || f.status === "D") continue;
-    const rawDiff = diffGetter(f.path);
-    if (!rawDiff) continue;
-    const added = rawDiff
-      .split(/\r?\n/)
-      .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
-      .map((l) => l.slice(1))
-      .filter((l) => l.trim().length > 0);
-    if (added.length === 0) continue;
-
-    // Pick a meaningful window (prefer declaration/signature lines)
-    let startIdx = added.findIndex((l) =>
-      /(class |interface |object |fun |@Composable|@Hilt|@Entity|@Dao|android:|plugins \{|dependencies \{|function )/.test(l)
-    );
-    if (startIdx < 0) startIdx = 0;
-    const snippetLines = added.slice(startIdx, startIdx + 12);
-    const lang =
-      ext === ".kt" || ext === ".kts"
-        ? "kotlin"
-        : ext === ".xml"
-          ? "xml"
-          : ext === ".mjs"
-            ? "javascript"
-            : ext === ".ps1"
-              ? "powershell"
-              : ext === ".sh"
-                ? "bash"
-                : "";
-    return { file: toPosix(f.path), lang, code: snippetLines.join("\n") };
-  }
-  return null;
-}
-
-function buildFlowDiagram(phase, feature, files) {
-  const safeLabel = (s) => s.replace(/["<>]/g, "'");
-  const touchedLayers = new Set();
-  for (const f of files) {
-    const p = toPosix(f.path);
-    if (/presentation\/|ui\//i.test(p)) touchedLayers.add("UI");
-    if (/ViewModel/i.test(p)) touchedLayers.add("ViewModel");
-    if (/domain\//i.test(p)) touchedLayers.add("Domain");
-    if (/data\/local|Database|Dao|Entity/i.test(p)) touchedLayers.add("RoomDB");
-    if (/data\/remote|Api|ws\/|network\//i.test(p)) touchedLayers.add("Network");
-    if (/telephony|scheduler|presence|worker/i.test(p)) touchedLayers.add("Background");
-    if (/\.claude\/|\.githooks\//i.test(p)) touchedLayers.add("Tooling");
-  }
-
-  if (touchedLayers.has("Tooling") && touchedLayers.size === 1) {
-    return [
-      "```mermaid",
-      "flowchart LR",
-      '    A["Developer / Agent Commit"] --> B["Git Hook (commit-msg / pre-push)"]',
-      '    B --> C["Doc Generator (.claude/scripts)"]',
-      `    C --> D["${safeLabel(`.claude/development/${phase}/${feature}`)}"]`,
-      "```",
-    ].join("\n");
-  }
-
-  const nodes = [];
-  const edges = [];
-  if (touchedLayers.has("UI")) nodes.push('UI["Compose UI Layer"]');
-  if (touchedLayers.has("ViewModel")) nodes.push('VM["ViewModel (StateFlow)"]');
-  if (touchedLayers.has("Domain")) nodes.push('DOM["Domain / UseCases"]');
-  if (touchedLayers.has("Background")) nodes.push('BG["Telephony / Scheduler / Worker"]');
-  if (touchedLayers.has("RoomDB")) nodes.push('DB["Room Local DB"]');
-  if (touchedLayers.has("Network")) nodes.push('NET["Retrofit / OkHttp / WS"]');
-
-  if (nodes.length >= 2) {
-    const ids = nodes.map((n) => n.split("[")[0]);
-    for (let i = 0; i < ids.length - 1; i++) {
-      edges.push(`    ${ids[i]} --> ${ids[i + 1]}`);
-    }
-    return ["```mermaid", "flowchart LR", ...nodes.map((n) => `    ${n}`), ...edges, "```"].join("\n");
-  }
-
-  const sampleFiles = files.slice(0, 3).map((f) => path.basename(f.path));
-  const targetLabel = safeLabel(sampleFiles.join(", ") || feature);
-  return [
-    "```mermaid",
-    "flowchart LR",
-    `    A["Commit Change"] --> B["${safeLabel(feature)}"]`,
-    `    B --> C["${targetLabel}"]`,
-    "```",
-  ].join("\n");
-}
-
-function buildContextNotes(phase, feature, files) {
-  const counts = { A: 0, M: 0, D: 0, R: 0 };
-  for (const f of files) {
-    const key = f.status[0];
-    counts[key] = (counts[key] || 0) + 1;
-  }
-  const parts = [];
-  if (counts.A) parts.push(`${counts.A} added`);
-  if (counts.M) parts.push(`${counts.M} modified`);
-  if (counts.D) parts.push(`${counts.D} deleted`);
-  if (counts.R) parts.push(`${counts.R} renamed`);
-
-  return [
-    `- **Harness Alignment:** Scoped to \`${phase}\` / \`${feature}\` per \`.claude/harness/harness.md\`.`,
-    `- **Change Footprint:** ${files.length} file(s) (${parts.join(", ") || "updated"}).`,
-  ];
-}
-
-function splitIntoMax250LineFiles(dirPath, baseFilename, fullMarkdown) {
-  const rawLines = fullMarkdown.split(/\r?\n/);
-  if (rawLines.length <= MAX_LINES) {
-    return [{ filePath: path.join(dirPath, `${baseFilename}.md`), content: rawLines.join("\n") + "\n" }];
-  }
-
-  // Split cleanly into parts of <= SPLIT_BODY_TARGET lines + header/footer
-  const chunks = [];
-  let cursor = 0;
-  while (cursor < rawLines.length) {
-    let end = Math.min(cursor + SPLIT_BODY_TARGET, rawLines.length);
-    if (end < rawLines.length) {
-      // Prefer splitting on blank line or heading within last 35 lines
-      let bestBreak = -1;
-      for (let i = end; i > cursor + 120; i--) {
-        if (rawLines[i].trim() === "" || rawLines[i].startsWith("## ")) {
-          bestBreak = i;
-          break;
-        }
-      }
-      if (bestBreak > cursor) end = bestBreak;
-    }
-    chunks.push(rawLines.slice(cursor, end));
-    cursor = end;
-    while (cursor < rawLines.length && rawLines[cursor].trim() === "") cursor++;
-  }
-
-  const totalParts = chunks.length;
-  const outputs = [];
-  for (let i = 0; i < totalParts; i++) {
-    const partNum = i + 1;
-    const fileName = partNum === 1 ? `${baseFilename}.md` : `${baseFilename}-part-${partNum}.md`;
-    const prevName = partNum === 2 ? `${baseFilename}.md` : `${baseFilename}-part-${partNum - 1}.md`;
-    const nextName = `${baseFilename}-part-${partNum + 1}.md`;
-
-    const lines = [];
-    if (partNum > 1) {
-      lines.push(`# Part ${partNum} of ${totalParts}: ${baseFilename}`);
-      lines.push("");
-      lines.push(`> Continued from [${prevName}](./${prevName})`);
-      lines.push("");
-    }
-    lines.push(...chunks[i]);
-    if (partNum < totalParts) {
-      lines.push("");
-      lines.push(`> Continued in [${nextName}](./${nextName})`);
-    }
-
-    // Hard safety guard: never exceed 250 lines
-    const finalLines = lines.slice(0, MAX_LINES);
-    outputs.push({ filePath: path.join(dirPath, fileName), content: finalLines.join("\n") + "\n" });
-  }
-  return outputs;
-}
-
-function validateAndSplitExistingFile(filePath) {
-  if (!fs.existsSync(filePath)) return [];
-  const raw = fs.readFileSync(filePath, "utf8");
-  const lines = raw.split(/\r?\n/);
-  if (lines.length <= MAX_LINES) return [];
-
-  const dir = path.dirname(filePath);
-  const base = path.basename(filePath, ".md");
-  const splitOutputs = splitIntoMax250LineFiles(dir, base, raw);
-  for (const out of splitOutputs) {
-    fs.writeFileSync(out.filePath, out.content, "utf8");
-  }
-  return splitOutputs.map((o) => o.filePath);
-}
-
-function renderDocument({ phase, feature, pass, subject, body, branch, commitRef, timestamp, files, diffGetter }) {
-  const fullDiff = files.map((f) => diffGetter(f.path)).join("\n");
-  const symbols = extractSymbolsFromDiff(fullDiff);
-  const snippet = extractMinimalCodeSnippet(files, diffGetter);
-  const flow = buildFlowDiagram(phase, feature, files);
-  const contextNotes = buildContextNotes(phase, feature, files);
-
-  const lines = [];
-  lines.push(`# ${subject || `${feature} update`}`);
-  lines.push("");
-  lines.push(`- **Phase / Pass:** \`${phase}\` (${pass})`);
-  lines.push(`- **Feature / Module:** \`${feature}\``);
-  lines.push(`- **Branch:** \`${branch}\``);
-  lines.push(`- **Commit Ref:** \`${commitRef}\``);
-  lines.push(`- **Recorded At:** ${timestamp}`);
-  lines.push("");
-  lines.push("## Description");
-  lines.push(subject || `Updated \`${feature}\` files.`);
-  if (body) {
-    lines.push("");
-    lines.push(body);
-  }
-  lines.push("");
-  lines.push("## Context of Changes Made");
-  lines.push(...contextNotes);
-  if (symbols.length > 0) {
-    lines.push(`- **Key Symbols Touched:** ${symbols.map((s) => `\`${s}\``).join(", ")}`);
-  }
-  lines.push("");
-  lines.push("## Flow Diagram");
-  lines.push(flow);
-
-  if (snippet) {
-    lines.push("");
-    lines.push(`## Key Code Snippet (\`${snippet.file}\`)`);
-    lines.push(`\`\`\`${snippet.lang}`);
-    lines.push(snippet.code);
-    lines.push("```");
-  }
-
-  lines.push("");
-  lines.push("## Changed Files");
-  for (const f of files) {
-    lines.push(`- \`[${f.status}]\` \`${toPosix(f.path)}\``);
-  }
-
-  return lines.join("\n");
-}
-
-function groupFilesByFeature(fileEntries, message) {
-  const explicit = parseExplicitPhaseTag(message);
-  const groups = new Map();
-  for (const entry of fileEntries) {
-    const info = classifyFile(entry.path, explicit);
-    const key = `${info.phase}::${info.feature}`;
-    if (!groups.has(key)) {
-      groups.set(key, { ...info, files: [] });
-    }
-    groups.get(key).files.push(entry);
-  }
-  return [...groups.values()];
-}
-
-function writeDocsForChange({ fileEntries, message, branch, commitRef, diffGetter }) {
-  const lines = message.split(/\r?\n/).filter((l) => !l.trim().startsWith("#"));
-  const subject = (lines[0] || "Update project files").trim();
-  const body = lines.slice(1).join("\n").trim();
-  const timestamp = new Date().toISOString();
-
-  const groups = groupFilesByFeature(fileEntries, message);
-  const written = [];
-
-  for (const group of groups) {
-    const dirPath = path.join(DEV_ROOT, group.phase, group.feature);
-    fs.mkdirSync(dirPath, { recursive: true });
-    const seq = getNextSequence(dirPath);
-    const slug = slugify(subject);
-    const baseName = `${seq}-${slug}`;
-
-    const md = renderDocument({
-      phase: group.phase,
-      feature: group.feature,
-      pass: group.pass,
-      subject,
-      body,
-      branch,
-      commitRef,
-      timestamp,
-      files: group.files,
-      diffGetter,
-    });
-
-    const outputs = splitIntoMax250LineFiles(dirPath, baseName, md);
-    for (const out of outputs) {
-      fs.writeFileSync(out.filePath, out.content, "utf8");
-      written.push(out.filePath);
-    }
-  }
-  return written;
-}
+const isDevDocPath = (p) => toPosix(p).startsWith(".claude/development/") && p.endsWith(".md");
 
 function parseNameStatus(output) {
   if (!output) return [];
   return output
     .split(/\r?\n/)
-    .map((l) => l.trim())
     .filter(Boolean)
     .map((line) => {
       const parts = line.split(/\t+/);
-      const status = parts[0];
-      const filePath = parts.length >= 3 ? parts[2] : parts[1];
-      return { status, path: filePath };
+      return { status: parts[0][0], path: toPosix(parts.length >= 3 ? parts[2] : parts[1]) };
     })
-    .filter((f) => f.path && !toPosix(f.path).startsWith(".claude/development/"));
+    .filter((f) => f.path && !isDevDocPath(f.path));
 }
 
-function isDevDocPath(p) {
-  const norm = toPosix(p);
-  return norm.startsWith(".claude/development/") && norm.endsWith(".md");
+// ---------------------------------------------------------------- harness lookup
+
+/** Returns { title, modules, features[], dod[] } for "Pass X.Y" from harness.md, or null. */
+function readHarnessPass(passId) {
+  if (!passId || !fs.existsSync(HARNESS_PATH)) return null;
+  const lines = fs.readFileSync(HARNESS_PATH, "utf8").split(/\r?\n/);
+  const start = lines.findIndex((l) => l.startsWith(`### Pass ${passId} `));
+  if (start < 0) return null;
+  const title = lines[start].replace(/^###\s+Pass\s+[\d.]+\s+[—-]\s+/, "").trim();
+  const result = { title, modules: "", features: [], dod: [] };
+  let inDod = false;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^#{1,3}\s/.test(line) || line.trim() === "---") break;
+    if (line.startsWith("**Modules Covered:**")) result.modules = line.replace("**Modules Covered:**", "").trim();
+    const feature = line.match(/^####\s+Feature\s+[\d.]+:\s+(.*)$/);
+    if (feature) result.features.push(feature[1].trim());
+    if (/^####\s+Pass\s+[\d.]+\s+Definition of Done/.test(line)) {
+      inDod = true;
+      continue;
+    }
+    if (inDod && line.startsWith("* ")) result.dod.push(line.slice(2).trim());
+  }
+  return result;
 }
 
-function walkMarkdownFiles(dir) {
+// ---------------------------------------------------------------- classification
+
+/** Fallback rules. Patterns match whole directory segments or exact file names, never substrings of class names. */
+const PATH_RULES = [
+  { re: /(^|\/)(\.claude|\.githooks)\/|(^|\/)(CLAUDE|README)\.md$|(^|\/)\.gitignore$/, phase: "tooling", feature: "repo-tooling" },
+  { re: /\/(scheduler|presentation\/scheduler)\//, phase: "phase-3", feature: "auto-call-scheduler" },
+  { re: /\/(presence|data\/remote\/ws|presentation\/livestatus)\//, phase: "phase-4", feature: "live-status-presence" },
+  { re: /\/(presentation\/disposition|telephony\/recording|data\/worker)\//, phase: "phase-2", feature: "call-logging-recordings" },
+  { re: /\/presentation\/performance\//, phase: "phase-5", feature: "performance-kpis" },
+  { re: /\/(presentation\/qa|presentation\/diagnostics)\/|(^|\/)scripts\/provision/, phase: "phase-6", feature: "qa-diagnostics-rollout" },
+  { re: /\/(presentation\/campaigns|presentation\/leads|telephony)\//, phase: "phase-1", feature: "calling-and-dialer" },
+  { re: /\/(presentation\/auth|presentation\/navigation|presentation\/settings|core\/permissions)\//, phase: "phase-0", feature: "auth-navigation-onboarding" },
+  { re: /\/(data\/local)\/|(^|\/)app\/schemas\//, phase: "phase-0", feature: "room-database" },
+  { re: /\/(core\/network|core\/security|data\/remote)\//, phase: "phase-0", feature: "network-security" },
+  { re: /\/(core|di|domain|presentation)\/|\/res\//, phase: "phase-0", feature: "app-foundation" },
+  { re: /(^|\/)(build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|proguard-rules\.pro|AndroidManifest\.xml)$|(^|\/)gradle\//, phase: "phase-0", feature: "build-setup" },
+];
+
+function ruleFor(filePath) {
+  return PATH_RULES.find((rule) => rule.re.test(filePath)) || { phase: "phase-0", feature: "app-module" };
+}
+
+/** Most common value; ties go to the first seen. */
+function majority(values) {
+  const counts = new Map();
+  for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
+  let best = values[0];
+  for (const [v, n] of counts) if (n > (counts.get(best) || 0)) best = v;
+  return best;
+}
+
+function classifyCommit(message, branch, files) {
+  const bracket = message.match(/\[(phase-\d+|tooling)\/([a-z0-9-]+)\]/i);
+  const passMatch = message.match(/\bpass[\s-]*(\d+)\.(\d+)\b/i);
+  const passId = passMatch ? `${passMatch[1]}.${passMatch[2]}` : null;
+  const harness = readHarnessPass(passId);
+  const passLabel = passId ? `Pass ${passId}` : null;
+
+  if (bracket) {
+    return { phase: bracket[1].toLowerCase(), feature: bracket[2].toLowerCase(), passLabel, harness };
+  }
+  if (passId) {
+    const titleSlug = harness ? `-${slugify(harness.title, 40)}` : "";
+    return {
+      phase: `phase-${passMatch[1]}`,
+      feature: `pass-${passMatch[1]}-${passMatch[2]}${titleSlug}`,
+      passLabel,
+      harness,
+    };
+  }
+  const rules = files.map((f) => ruleFor(f.path));
+  const allTooling = rules.every((r) => r.phase === "tooling");
+  const phaseInMessage = message.match(/\bphase[\s-]+(\d+)\b/i);
+  const phaseInBranch = branch.match(/^phase-(\d+)$/i);
+  if (!allTooling && (phaseInMessage || phaseInBranch)) {
+    const phase = `phase-${(phaseInMessage || phaseInBranch)[1]}`;
+    const inPhase = rules.filter((r) => r.phase === phase).map((r) => r.feature);
+    const feature = inPhase.length > 0 ? majority(inPhase) : `${phase}-general`;
+    return { phase, feature, passLabel: `Phase ${phase.slice(6)}`, harness: null };
+  }
+  const nonTooling = rules.filter((r) => r.phase !== "tooling");
+  const pick = majority((nonTooling.length > 0 ? nonTooling : rules).map((r) => `${r.phase}::${r.feature}`));
+  const [phase, feature] = pick.split("::");
+  return { phase, feature, passLabel: phase === "tooling" ? "Tooling" : "Unscoped", harness: null };
+}
+
+// ---------------------------------------------------------------- content helpers
+
+const AREAS = [
+  { name: "Build & configuration", re: /(^|\/)(build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|proguard-rules\.pro|libs\.versions\.toml)$|(^|\/)gradle\// },
+  { name: "Manifest & resources", re: /AndroidManifest\.xml$|\/res\// },
+  { name: "Unit & instrumented tests", re: /\/src\/(test|androidTest)\// },
+  { name: "Presentation (Compose / ViewModels)", re: /\/presentation\// },
+  { name: "Domain (models, use cases, repository contracts)", re: /\/domain\// },
+  { name: "Data — local (Room)", re: /\/data\/local\/|(^|\/)app\/schemas\// },
+  { name: "Data — remote & repositories", re: /\/data\/(remote|repository)\// },
+  { name: "Core (network, security, permissions, design system)", re: /\/core\// },
+  { name: "Dependency injection", re: /\/di\// },
+  { name: "Telephony & background", re: /\/(telephony|scheduler|presence|worker)\// },
+  { name: "Tooling & docs", re: /(^|\/)(\.claude|\.githooks)\/|\.md$/ },
+];
+
+const areaOf = (p) => (AREAS.find((a) => a.re.test(p)) || { name: "Other" }).name;
+
+function groupByArea(files) {
+  const groups = new Map();
+  for (const f of files) {
+    const area = areaOf(f.path);
+    if (!groups.has(area)) groups.set(area, []);
+    groups.get(area).push(f);
+  }
+  return [...groups.entries()];
+}
+
+function footprint(files) {
+  const c = { A: 0, M: 0, D: 0, R: 0 };
+  for (const f of files) c[f.status] = (c[f.status] || 0) + 1;
+  const parts = [["A", "added"], ["M", "modified"], ["D", "deleted"], ["R", "renamed"]]
+    .filter(([k]) => c[k])
+    .map(([k, label]) => `${c[k]} ${label}`);
+  return `${files.length} file(s): ${parts.join(", ")}`;
+}
+
+/** New top-level type declarations (not functions or properties). */
+function newTypes(diffText) {
+  const found = new Set();
+  for (const line of diffText.split(/\r?\n/)) {
+    if (!line.startsWith("+") || line.startsWith("+++")) continue;
+    const m = line.slice(1).match(
+      /^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|internal|sealed|data|open|abstract|enum|annotation|value)\s+)*(?:class|interface|object)\s+([A-Z][A-Za-z0-9_]*)/,
+    );
+    if (m) found.add(m[1]);
+  }
+  return [...found].slice(0, 20);
+}
+
+/** A short snippet only for contract-like files (API interfaces, repository contracts, DAOs). */
+function contractSnippet(files, diffGetter) {
+  const preferred = files.filter(
+    (f) => f.status !== "D" && /\/(data\/remote\/api|domain\/repository|data\/local\/dao)\/[^/]+\.kt$/.test(f.path),
+  );
+  for (const f of preferred) {
+    const added = diffGetter(f.path)
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
+      .map((l) => l.slice(1))
+      .filter((l) => l.trim() && !/^\s*(import|package)\s/.test(l) && !/^\s*(\/\*\*|\*)/.test(l));
+    const start = added.findIndex((l) => /\b(interface|class|object)\s/.test(l));
+    if (start >= 0) return { file: f.path, code: added.slice(start, start + 15).join("\n") };
+  }
+  return null;
+}
+
+function flowDiagram(files) {
+  const has = (re) => files.some((f) => re.test(f.path));
+  const chain = [];
+  if (has(/\/presentation\/.*(Screen|Route|Shell|Host|Dialog|Sheet)\.kt$/)) chain.push(['UI', '"Compose screens"']);
+  if (has(/ViewModel\.kt$/)) chain.push(['VM', '"ViewModels (StateFlow)"']);
+  if (has(/\/domain\//)) chain.push(['DOM', '"Domain use cases & contracts"']);
+  if (has(/\/data\/repository\//)) chain.push(['REPO', '"Repositories"']);
+  const sinks = [];
+  if (has(/\/data\/local\//)) sinks.push(['DB', '"Room database"']);
+  if (has(/\/(data\/remote|core\/network)\//)) sinks.push(['NET', '"Retrofit / OkHttp -> CRM API"']);
+  if (has(/\/core\/security\//)) sinks.push(['SEC', '"Encrypted session store"']);
+  if (has(/\/(telephony|core\/permissions)\//)) sinks.push(['OS', '"Android OS services"']);
+  const side = [];
+  if (has(/(^|\/)(build\.gradle\.kts|libs\.versions\.toml|proguard-rules\.pro)$/)) side.push(['BUILD', '"Gradle build & R8"']);
+  if (has(/\/src\/(test|androidTest)\//)) side.push(['TEST', '"Tests"']);
+
+  const out = ["```mermaid", "flowchart LR"];
+  for (const [id, label] of [...chain, ...sinks, ...side]) out.push(`    ${id}[${label}]`);
+  for (let i = 0; i < chain.length - 1; i++) out.push(`    ${chain[i][0]} --> ${chain[i + 1][0]}`);
+  const last = chain.length > 0 ? chain[chain.length - 1][0] : null;
+  for (const [id] of sinks) if (last) out.push(`    ${last} --> ${id}`);
+  if (chain.length + sinks.length === 0) {
+    out.push(`    CHANGE["Commit"] --> AREA["${areaOf(files[0]?.path || "")}"]`);
+  }
+  if (side.some(([id]) => id === "TEST") && (chain.length || sinks.length)) {
+    out.push(`    TEST -. verifies .-> ${(chain[0] || sinks[0])[0]}`);
+  }
+  out.push("```");
+  return out.join("\n");
+}
+
+function verificationLines(body) {
+  const lines = body.split(/\r?\n/).filter((l) => /^\s*(verified|verification|tests?|build)\s*:/i.test(l));
+  return lines.length > 0 ? lines.map((l) => `- ${l.trim()}`) : ["- Not recorded in the commit message (add a `Verified:` line to capture it)."];
+}
+
+function changedFilesSection(files) {
+  const out = [];
+  for (const [area, list] of groupByArea(files)) {
+    out.push(`### ${area} (${list.length})`);
+    if (files.length > MAX_LISTED_FILES) {
+      const dirs = new Map();
+      for (const f of list) {
+        const dir = path.posix.dirname(f.path);
+        dirs.set(dir, (dirs.get(dir) || 0) + 1);
+      }
+      for (const [dir, n] of dirs) out.push(`- \`${dir}/\` — ${n} file(s)`);
+    } else {
+      for (const f of list) out.push(`- \`[${f.status}]\` \`${f.path}\``);
+    }
+    out.push("");
+  }
+  return out;
+}
+
+function renderDocument({ info, subject, body, branch, commitRef, files, diffGetter }) {
+  const diff = files.map((f) => diffGetter(f.path)).join("\n");
+  const types = newTypes(diff);
+  const snippet = contractSnippet(files, diffGetter);
+  const harness = info.harness;
+  const lines = [];
+
+  lines.push(`# ${harness ? `${info.passLabel} — ${harness.title}` : subject}`, "");
+  lines.push(`- **Phase / Pass:** \`${info.phase}\` — ${info.passLabel}`);
+  lines.push(`- **Feature / Module:** \`${info.feature}\``);
+  lines.push(`- **Branch:** \`${branch}\``);
+  lines.push(`- **Commit:** ${commitRef} — "${subject}"`);
+  lines.push(`- **Recorded At:** ${new Date().toISOString()}`);
+  lines.push("- **Status:** Auto-generated by the dev-changelog hook. Expand by hand where the summary is thin.", "");
+
+  lines.push("## Description", subject);
+  if (body) lines.push("", body);
+  lines.push("", `**Footprint:** ${footprint(files)}.`, "");
+  lines.push("| Area | Files |", "| :--- | ---: |");
+  for (const [area, list] of groupByArea(files)) lines.push(`| ${area} | ${list.length} |`);
+  lines.push("");
+
+  lines.push("## Context of Changes Made");
+  if (harness) {
+    lines.push(`- **Harness section:** \`.claude/harness/harness.md\` → ${info.passLabel} — ${harness.title}.`);
+    if (harness.modules) lines.push(`- **Modules covered:** ${harness.modules}`);
+    if (harness.features.length) {
+      lines.push("- **Features in this pass:**");
+      for (const f of harness.features) lines.push(`  - ${f}`);
+    }
+    if (harness.dod.length) {
+      lines.push("- **Definition of Done (from the harness):**");
+      for (const d of harness.dod) lines.push(`  - ${d}`);
+    }
+  } else {
+    lines.push(`- Scoped to \`${info.phase}\` / \`${info.feature}\` (see \`.claude/harness/harness.md\`).`);
+  }
+  if (types.length) lines.push(`- **New types:** ${types.map((t) => `\`${t}\``).join(", ")}`);
+  lines.push("");
+
+  lines.push("## Flow Diagram", flowDiagram(files), "");
+
+  if (snippet) {
+    lines.push(`## Key Code Snippet (\`${snippet.file}\`)`, "```kotlin", snippet.code, "```", "");
+  }
+
+  lines.push("## Verification", ...verificationLines(body), "");
+  lines.push("## Changed Files", ...changedFilesSection(files));
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------- writing & splitting
+
+function nextSequence(dirPath) {
+  if (!fs.existsSync(dirPath)) return "001";
+  const max = fs
+    .readdirSync(dirPath)
+    .map((n) => n.match(/^(\d{3})-/))
+    .filter(Boolean)
+    .reduce((m, match) => Math.max(m, Number.parseInt(match[1], 10)), 0);
+  return String(max + 1).padStart(3, "0");
+}
+
+function splitToFiles(dirPath, baseName, markdown) {
+  const raw = markdown.split(/\r?\n/);
+  if (raw.length <= MAX_LINES) return [{ filePath: path.join(dirPath, `${baseName}.md`), content: raw.join("\n") + "\n" }];
+
+  const chunks = [];
+  let cursor = 0;
+  while (cursor < raw.length) {
+    let end = Math.min(cursor + SPLIT_BODY_TARGET, raw.length);
+    if (end < raw.length) {
+      for (let i = end; i > cursor + 120; i--) {
+        if (raw[i].startsWith("## ") || raw[i].trim() === "") {
+          end = i;
+          break;
+        }
+      }
+    }
+    chunks.push(raw.slice(cursor, end));
+    cursor = end;
+    while (cursor < raw.length && raw[cursor].trim() === "") cursor++;
+  }
+  return chunks.map((chunk, i) => {
+    const part = i + 1;
+    const name = part === 1 ? `${baseName}.md` : `${baseName}-part-${part}.md`;
+    const prev = part === 2 ? `${baseName}.md` : `${baseName}-part-${part - 1}.md`;
+    const out = [];
+    if (part > 1) out.push(`# ${baseName} (part ${part} of ${chunks.length})`, "", `> Continued from: [${prev}](./${prev})`, "");
+    out.push(...chunk);
+    if (part < chunks.length) out.push("", `> Continued in: [${baseName}-part-${part + 1}.md](./${baseName}-part-${part + 1}.md)`);
+    return { filePath: path.join(dirPath, name), content: out.slice(0, MAX_LINES).join("\n") + "\n" };
+  });
+}
+
+function enforceLineLimit(filePath) {
+  if (!fs.existsSync(filePath)) return [];
+  const raw = fs.readFileSync(filePath, "utf8");
+  if (raw.split(/\r?\n/).length <= MAX_LINES) return [];
+  const outputs = splitToFiles(path.dirname(filePath), path.basename(filePath, ".md"), raw);
+  for (const o of outputs) fs.writeFileSync(o.filePath, o.content, "utf8");
+  return outputs.map((o) => o.filePath);
+}
+
+function walkMarkdown(dir) {
   if (!fs.existsSync(dir)) return [];
-  const results = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) results.push(...walkMarkdownFiles(full));
-    else if (entry.name.endsWith(".md")) results.push(full);
-  }
-  return results;
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name);
+    return e.isDirectory() ? walkMarkdown(full) : e.name.endsWith(".md") ? [full] : [];
+  });
 }
 
-function runStagedMode(msgFile) {
-  if (process.env.AK_SKIP_DEV_DOCS === "1") return;
-  const rawMsg = msgFile && fs.existsSync(msgFile) ? fs.readFileSync(msgFile, "utf8") : "";
-  const cleanMsg = rawMsg
+/** Writes the doc for one commit and returns the written paths. */
+function writeDocForCommit(sha, commitRef) {
+  const message = gitSafe(["show", "-s", "--format=%B", sha]).trim();
+  if (!message || SKIP_MESSAGE.test(message)) return [];
+  const files = parseNameStatus(gitSafe(["diff-tree", "--no-commit-id", "--name-status", "-r", "--root", "-M", sha]));
+  if (files.length === 0) return [];
+
+  const [subjectLine, ...rest] = message.split(/\r?\n/);
+  const subject = subjectLine.trim();
+  const body = rest.join("\n").trim();
+  const branch = gitSafe(["rev-parse", "--abbrev-ref", "HEAD"]) || "HEAD";
+  const info = classifyCommit(message, branch, files);
+  const diffGetter = (p) => gitSafe(["show", "--format=", "--unified=0", sha, "--", p]);
+
+  const dirPath = path.join(DEV_ROOT, info.phase, info.feature);
+  fs.mkdirSync(dirPath, { recursive: true });
+  const baseName = `${nextSequence(dirPath)}-${slugify(subject)}`;
+  const markdown = renderDocument({ info, subject, body, branch, commitRef, files, diffGetter });
+  const outputs = splitToFiles(dirPath, baseName, markdown);
+  for (const o of outputs) fs.writeFileSync(o.filePath, o.content, "utf8");
+  return outputs.map((o) => o.filePath);
+}
+
+function commitTouchesDevDocs(sha) {
+  return gitSafe(["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha])
     .split(/\r?\n/)
-    .filter((l) => !l.trim().startsWith("#"))
-    .join("\n")
-    .trim();
-
-  if (cleanMsg && /^(Merge |Revert |docs\(dev\):)/i.test(cleanMsg)) {
-    return;
-  }
-
-  const allStaged = gitSafe(["diff", "--cached", "--name-status"]);
-  const stagedLines = allStaged ? allStaged.split(/\r?\n/).filter(Boolean) : [];
-  const stagedDocFiles = stagedLines
-    .map((l) => l.split(/\t+/).pop())
-    .filter((p) => p && isDevDocPath(p));
-
-  // Always enforce <= 250 lines on any already-staged .claude/development/*.md files
-  if (stagedDocFiles.length > 0) {
-    const extraToStage = [];
-    for (const docPath of stagedDocFiles) {
-      extraToStage.push(...validateAndSplitExistingFile(docPath));
-    }
-    if (extraToStage.length > 0) {
-      git(["add", "--", ...extraToStage]);
-    }
-    return;
-  }
-
-  const fileEntries = parseNameStatus(allStaged);
-  if (fileEntries.length === 0) return;
-
-  const branch = gitSafe(["rev-parse", "--abbrev-ref", "HEAD"]) || "HEAD";
-  const inferredTitle = (() => {
-    if (cleanMsg) return cleanMsg;
-    const primaryNames = fileEntries
-      .slice(0, 2)
-      .map((f) => path.basename(f.path, path.extname(f.path)));
-    const suffix = fileEntries.length > 2 ? ` (+${fileEntries.length - 2} more)` : "";
-    return `Update ${primaryNames.join(", ")}${suffix}`;
-  })();
-
-  const written = writeDocsForChange({
-    fileEntries,
-    message: inferredTitle,
-    branch,
-    commitRef: `staged (${branch})`,
-    diffGetter: (p) => gitSafe(["diff", "--cached", "--", p]),
-  });
-
-  if (written.length > 0) {
-    git(["add", "--", ...written]);
-  }
+    .some((p) => p && isDevDocPath(p));
 }
 
-function runSingleCommitMode(sha) {
-  const msg = git(["show", "-s", "--format=%B", sha]);
-  const rawFiles = gitSafe(["diff-tree", "--no-commit-id", "--name-status", "-r", "--root", sha]);
-  const fileEntries = parseNameStatus(rawFiles);
-  if (fileEntries.length === 0) return [];
+function inProgressOperation() {
+  const gitDir = gitSafe(["rev-parse", "--git-dir"]);
+  return ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"].some((n) =>
+    fs.existsSync(path.join(gitDir, n)),
+  );
+}
 
-  const branch = gitSafe(["rev-parse", "--abbrev-ref", "HEAD"]) || "HEAD";
-  const shortSha = git(["rev-parse", "--short", sha]);
-  return writeDocsForChange({
-    fileEntries,
-    message: msg,
-    branch,
-    commitRef: shortSha,
-    diffGetter: (p) => gitSafe(["show", "--format=", "--unified=3", sha, "--", p]),
+// ---------------------------------------------------------------- modes
+
+function runStagedMode() {
+  const staged = gitSafe(["diff", "--cached", "--name-only", "--diff-filter=AM"]).split(/\r?\n/).filter((p) => p && isDevDocPath(p));
+  const split = staged.flatMap(enforceLineLimit);
+  if (split.length > 0) git(["add", "--", ...split]);
+}
+
+function runPostCommitMode() {
+  if (process.env.AK_DOCS_AMENDING === "1" || inProgressOperation()) return;
+  if (commitTouchesDevDocs("HEAD")) return; // the author wrote the doc; pre-commit already checked its length
+  const written = writeDocForCommit("HEAD", "this commit");
+  if (written.length === 0) return;
+  git(["add", "--", ...written]);
+  execFileSync("git", ["commit", "--amend", "--no-edit", "--no-verify", "--quiet"], {
+    stdio: "inherit",
+    env: { ...process.env, AK_DOCS_AMENDING: "1" },
   });
+  console.error(`[dev-changelog-docs] Added ${written.map(toPosix).join(", ")} to the commit.`);
 }
 
 function runPrePushMode() {
-  if (process.env.AK_SKIP_DEV_DOCS === "1") return;
-
-  // Enforce <= 250 lines on all existing docs under .claude/development/
-  const modifiedBySplit = [];
-  for (const mdFile of walkMarkdownFiles(DEV_ROOT)) {
-    modifiedBySplit.push(...validateAndSplitExistingFile(mdFile));
-  }
+  const generated = walkMarkdown(DEV_ROOT).flatMap(enforceLineLimit);
 
   const stdin = fs.readFileSync(0, "utf8").trim();
-  const refs = stdin ? stdin.split(/\r?\n/).filter(Boolean) : [];
-  const commitsToCheck = new Set();
-
-  for (const line of refs) {
+  const commits = new Set();
+  for (const line of stdin ? stdin.split(/\r?\n/) : []) {
     const [, localSha, , remoteSha] = line.split(/\s+/);
     if (!localSha || /^0+$/.test(localSha)) continue;
     const range = !remoteSha || /^0+$/.test(remoteSha) ? localSha : `${remoteSha}..${localSha}`;
-    const list = gitSafe(["rev-list", "--reverse", "--no-merges", range]);
-    if (list) {
-      for (const c of list.split(/\r?\n/).filter(Boolean)) commitsToCheck.add(c);
-    }
+    for (const c of gitSafe(["rev-list", "--reverse", "--no-merges", range]).split(/\r?\n/).filter(Boolean)) commits.add(c);
   }
 
-  const existingDocContents = walkMarkdownFiles(DEV_ROOT)
-    .map((f) => fs.readFileSync(f, "utf8"))
-    .join("\n");
-
-  const newlyGenerated = [...modifiedBySplit];
-  for (const sha of commitsToCheck) {
-    const msg = gitSafe(["show", "-s", "--format=%B", sha]).trim();
-    if (!msg || /^(Merge |Revert |docs\(dev\):)/i.test(msg)) continue;
-
-    const changed = gitSafe(["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", sha]);
-    const changedList = changed ? changed.split(/\r?\n/).filter(Boolean) : [];
-    const nonDocFiles = changedList.filter((p) => !isDevDocPath(p));
-    if (nonDocFiles.length === 0) continue;
-
-    const hasInlineDoc = changedList.some((p) => isDevDocPath(p));
+  const allDocs = walkMarkdown(DEV_ROOT).map((f) => fs.readFileSync(f, "utf8")).join("\n");
+  for (const sha of commits) {
+    if (commitTouchesDevDocs(sha)) continue;
     const shortSha = git(["rev-parse", "--short", sha]);
-    const alreadyReferenced = existingDocContents.includes(`\`${shortSha}\``);
-
-    if (!hasInlineDoc && !alreadyReferenced) {
-      newlyGenerated.push(...runSingleCommitMode(sha));
-    }
+    if (allDocs.includes(shortSha)) continue;
+    generated.push(...writeDocForCommit(sha, `\`${shortSha}\``));
   }
 
-  if (newlyGenerated.length > 0) {
+  if (generated.length > 0) {
     git(["add", "--", DEV_ROOT]);
-    git(["commit", "--no-verify", "--only", "-m", "docs(dev): add missing development changelog docs", "--", DEV_ROOT]);
+    execFileSync("git", ["commit", "--no-verify", "--quiet", "-m", "docs(dev): add missing development changelog docs", "--", DEV_ROOT], {
+      stdio: "inherit",
+      env: { ...process.env, AK_DOCS_AMENDING: "1" },
+    });
     console.error(
-      `[dev-changelog-docs] Generated and committed ${newlyGenerated.length} missing/split doc file(s) under .claude/development/.\n` +
-        `Please re-run 'git push' to push the updated commit history.`
+      `[dev-changelog-docs] Generated ${generated.length} missing or split doc file(s) and committed them. Run 'git push' again.`,
     );
     process.exit(1);
   }
 }
 
 function main() {
+  if (process.env.AK_SKIP_DEV_DOCS === "1") return;
   const args = process.argv.slice(2);
-  if (args.includes("--staged")) {
-    const idx = args.indexOf("--msg-file");
-    const msgFile = idx >= 0 ? args[idx + 1] : null;
-    runStagedMode(msgFile);
-  } else if (args.includes("--verify-push")) {
-    runPrePushMode();
-  } else if (args.includes("--commit")) {
-    const idx = args.indexOf("--commit");
-    const sha = args[idx + 1] || "HEAD";
-    const written = runSingleCommitMode(sha);
-    console.log(written.join("\n"));
+  if (args.includes("--staged")) runStagedMode();
+  else if (args.includes("--post-commit")) runPostCommitMode();
+  else if (args.includes("--verify-push")) runPrePushMode();
+  else if (args.includes("--commit")) {
+    const sha = args[args.indexOf("--commit") + 1] || "HEAD";
+    console.log(writeDocForCommit(sha, `\`${git(["rev-parse", "--short", sha])}\``).map(toPosix).join("\n"));
   } else {
-    console.error("Usage: generate-dev-docs.mjs [--staged --msg-file <path> | --verify-push | --commit <sha>]");
+    console.error("Usage: generate-dev-docs.mjs --staged | --post-commit | --verify-push | --commit <sha>");
     process.exit(2);
   }
 }

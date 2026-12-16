@@ -1,5 +1,6 @@
 #!/bin/sh
-# Verifies/generates feature/module/pass dev docs for unpushed commits on every git push.
+# Before a push: splits any dev doc over 250 lines and generates docs for pushed commits that have none
+# (for example commits made with --no-verify), then stops the push once so they are included.
 if [ "${AK_SKIP_DEV_DOCS:-0}" = "1" ]; then
   exit 0
 fi
