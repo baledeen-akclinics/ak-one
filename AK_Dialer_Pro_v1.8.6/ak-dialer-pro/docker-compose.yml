@@ -1,0 +1,10 @@
+# docker compose up -d   →  http://<server-ip>:8080
+services:
+  akdialer:
+    build: .
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    volumes: ["./data:/data"]
+    environment: { TZ: Asia/Kolkata }
+# For live calls run Asterisk on the host (sudo bash install/install-ubuntu.sh --with-asterisk)
+# and set Settings → Telephony → ARI URL to http://host.docker.internal:8088 (or the host IP).

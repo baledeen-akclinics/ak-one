@@ -1,0 +1,14 @@
+{
+  "name": "ak-dialer-pro",
+  "version": "1.8.6",
+  "description": "AK Dialer Pro — predictive dialer, agent productivity tracking and New-CRM integration for AK Clinics",
+  "main": "server/index.js",
+  "private": true,
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node server/index.js",
+    "asterisk-config": "node install/asterisk/generate-config.js"
+  },
+  "optionalDependencies": { "mysql2": "^3.11.0" },
+  "license": "UNLICENSED"
+}

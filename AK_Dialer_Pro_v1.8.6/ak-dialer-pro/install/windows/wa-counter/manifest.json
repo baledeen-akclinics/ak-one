@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "AK WhatsApp Counter",
+  "version": "1.0.0",
+  "description": "AK Clinics: counts WhatsApp Web messages and calls for the AK Dialer (numbers only — no message text, no contact names).",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["http://DIALER_ADDRESS/*"],
+  "background": { "service_worker": "bg.js" },
+  "content_scripts": [
+    { "matches": ["https://web.whatsapp.com/*"], "js": ["wa.js"], "run_at": "document_idle", "all_frames": false },
+    { "matches": ["http://DIALER_ADDRESS/*"], "js": ["dialer.js"], "run_at": "document_idle" }
+  ],
+  "icons": { "128": "icon128.png" }
+}
