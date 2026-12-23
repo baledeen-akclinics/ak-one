@@ -590,6 +590,11 @@ com.akclinics.dialer/
 ### Pass 4.2 — Agent Presence Finite State Machine (`AgentPresenceController`)
 **Modules Covered:** `presence`, `presentation/MainActivity`
 
+> **Live API (2026-12-23, `CRM_API_v1.md` §3.4–3.5):** `GET/PUT /agent/status` (singular), `POST /agent/heartbeat`,
+> and `/user-breaks/{reasons,current,start,end}` are now in Swagger. Pass 4.1/4.2 use them as the REST path for the
+> delivery fallback and the heartbeat. Do not code the status mapping until G-23 (server values
+> `idle|ringing|on_call|wrap_up|offline` vs the FSM below) is confirmed, and do not build the break UI until G-24 assigns it to a Pass.
+
 #### Feature 4.2.1: Deterministic State Machine
 * **Allowed States:** `ONLINE`, `IDLE`, `ON_CALL`, `OFFLINE`.
 * **Priority & Transition Rules:**
@@ -779,7 +784,7 @@ Status legend: ✅ live in Swagger (`CRM_API_v1.md`) · 🟡 partial / live alte
 | **Phase 1 (Pass 1.1–1.3)** | `GET /campaigns`, `GET /campaigns/{id}/leads`, `GET /leads/{id}`, `POST /leads`, `PUT /leads/{id}`, `DELETE /leads/{id}` | `GET /leads/today-calling/dump-1`, `GET /leads/lookup`, `GET /leads/lookup/{lead}/call-logs`, `GET /leads/lead-statuses`, `GET /procedure-categories`, `GET /countries` | 🟡 (campaigns replaced by Dump 1 — decision 2026-12-15; create lead `POST /leads` for new inbound callers ⛔ G-07; dialable phone ⛔ G-03) |
 | **Phase 2 (Pass 2.1–2.2)** | `POST /calls/log`, `POST /calls/log/batch`, `PUT /calls/{id}`, `POST /calls/{id}/recording`, `DELETE /calls/{id}/recording`, `POST /call-events/batch` | `POST /leads/{lead}/call-logs` | 🟡 (idempotency/batch ⛔ G-09; dispositions ⛔ G-10; recordings ⛔ G-11; call events incl. missed / rejected / unknown ⛔ G-18) |
 | **Phase 3 (Pass 3.1–3.3)** | `GET/POST/PUT/DELETE /scheduler/queue` (+ missed-call ownership fields) | Pass 3.3 uses `GET /leads/today-calling/dump-1` only | ⛔ G-12, G-19 (Pass 3.3 ✅ no new endpoint) |
-| **Phase 4 (Pass 4.1–4.3)** | `PUT /agents/status`, `GET /agents/live-status`; WS `PING`, `PONG`, `AGENT_STATUS_CHANGE`, `SUBSCRIBE_HIERARCHY_FEED`, `AGENT_STATUS_BROADCAST`, `QUEUE_SYNC_REQUIRED`, `ERROR` | — | ⛔ G-13 |
+| **Phase 4 (Pass 4.1–4.3)** | `PUT /agents/status`, `GET /agents/live-status`; WS `PING`, `PONG`, `AGENT_STATUS_CHANGE`, `SUBSCRIBE_HIERARCHY_FEED`, `AGENT_STATUS_BROADCAST`, `QUEUE_SYNC_REQUIRED`, `ERROR` | `GET/PUT /agent/status`, `POST /agent/heartbeat`; `GET /user-breaks/reasons`, `GET /user-breaks/current`, `POST /user-breaks/start`, `POST /user-breaks/end` (2026-12-23) | 🟡 (team board + WS ⛔ G-13; status vocabulary ⛔ G-23; breaks unassigned ⛔ G-24) |
 | **Phase 5 (Pass 5.1–5.3)** | `GET /performance/me`, `GET /performance/team` (+ inbound KPIs), `GET /reports/inbound`, `GET /reports/missed-calls`, `GET /reports/lead-outcomes` | — | ⛔ G-14, G-20 |
 | **Phase 6 (Pass 6.1)** | `GET /call-logs` (QA filters), recording playback, `GET /qa/scorecards/active`, `POST /call-logs/{id}/evaluations`, `POST /evaluations/{id}/acknowledge` | — | ⛔ G-15, G-21 |
 | **CRM web only** | Data export (CSV / Excel) | — | ⛔ G-22 (not consumed by the app) |

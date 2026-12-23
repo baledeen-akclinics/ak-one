@@ -2,8 +2,10 @@
 
 > **Source:** Swagger UI `https://staging.akclinics.com/api/documentation/` → OpenAPI 3.0.0 JSON
 > `https://staging.akclinics.com/docs?api-docs.json` ("AK Clinics CRM API" `1.0.0`).
-> **Snapshot:** `.claude/backend/swagger/crm-api-v1.stg.2026-12-15.json` (captured 2026-12-15).
-> Re-fetch and diff the snapshot at the start of every Pass that consumes the API.
+> **Snapshot:** `.claude/backend/swagger/crm-api-v1.stg.2026-12-23.json` (captured 2026-12-23; the
+> 2026-12-15 snapshot is kept for history). 2026-12-23 change: +7 endpoints (§3.4 Agent Status, §3.5 User
+> Breaks), +6 schemas; the 12 earlier endpoints and their schemas are unchanged.
+> Re-fetch and diff at the start of every Pass that consumes the API: `node .claude/scripts/swagger-diff.mjs`.
 
 ## 0. Contract Precedence (Read First)
 
@@ -17,10 +19,15 @@
 
 ## 1. Environments & Transport
 
-| Flavor | Label | REST Base URL | WebSocket URL |
-| :--- | :--- | :--- | :--- |
-| `stg` | STG | `https://staging.akclinics.com/api/v1/` | **PENDING** (not exposed) |
-| `prod` | PROD | **PENDING** (to be provided) | **PENDING** |
+| Flavor | Label | App ID | REST Base URL (`BASE_URL`) | WebSocket URL (`WS_URL`) | Swagger JSON (`SWAGGER_URL`) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `stg` | STG | `com.akclinics.dialer.stg` | `https://staging.akclinics.com/api/v1/` | `""` **PENDING** (not exposed) | `https://staging.akclinics.com/docs?api-docs.json` |
+| `prod` | PROD | `com.akclinics.dialer` | `""` **PENDING** (G-01) | `""` **PENDING** | `""` **PENDING** |
+
+* Values live only in `app/build.gradle.kts` `productFlavors` as `BuildConfig` fields. An empty string means
+  "not provided yet": `NetworkModule.requireBaseUrl()` fails fast with the G-01 message instead of guessing a host.
+  When the prod URL arrives, change only its `buildConfigField` line (and this table).
+* `SWAGGER_URL` is for debug tooling / reference only; the app never fetches it at runtime.
 
 * Backend stack: Laravel + Passport (OAuth2 personal/password tokens). Access token default `expires_in = 3600`.
 * Auth header: `Authorization: Bearer <access_token>`. Mobile tokens carry scope `mobile`.
@@ -37,7 +44,7 @@
 * Client rule: unwrap `data` in the data layer; map `status=false` / non-2xx into `ApiResult.HttpError(code, message)`
   and expose `422` field errors to forms.
 
-## 3. Endpoints Available (12)
+## 3. Endpoints Available (19)
 
 ### 3.1 Auth (`/auth/*`)
 | Method & Path | Auth | Request | `data` on success | Notes |
@@ -93,7 +100,32 @@ Server rules: follow-up must be **10:00–19:00** and ≤ status `max_followup_d
 | `GET /procedure-categories?q=` | public | `id, name` — feeds disposition "treatment interest" dropdown |
 | `POST /campaign-leads` | `Auth-Key` (website secret) | **Website forms only — the app must NOT call this** (no site secret on devices) |
 
-## 4. Gap Register — Harness Needs vs. Swagger (status as of 2026-12-15)
+### 3.4 Agent Status (added 2026-12-23)
+| Method & Path | Auth | Request | Responses | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET /agent/status` | Bearer | — | 200 "Current status retrieved", 401 | Current live status of the signed-in agent |
+| `PUT /agent/status` | Bearer | `{ status* (string, e.g. "on_call"), meta (object, nullable) }` | 200, 401, 422 | Values per description: `idle \| ringing \| on_call \| wrap_up \| offline`. Broadcast to the CRM live-agents board via **Laravel Reverb** |
+| `POST /agent/heartbeat` | Bearer | — | 200 "Heartbeat accepted", 401 | Touches `last_seen_at`; creates an `idle` status row if none exists |
+
+> ⚠️ All three responses are **untyped** in Swagger (no `data` schema), `status` is a free string (no `enum`),
+> and `meta` has no defined keys. Status values are lowercase and differ from the harness FSM
+> (`ONLINE / IDLE / ON_CALL / OFFLINE`). See G-13 and G-23 before building on these.
+
+### 3.5 User Breaks (added 2026-12-23)
+| Method & Path | Auth | Request | `data` on success | Errors |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET /user-breaks/reasons` | Bearer | — | `break_reasons: [UserBreakReasonItem]` | 401 |
+| `GET /user-breaks/current` | Bearer | — | `has_active_break (bool), break: UserBreakItem \| null` | 401 |
+| `POST /user-breaks/start` | Bearer | `UserBreakStartRequest { break_reason* (string, a reason `value`) }` | `break: UserBreakItem` | 401, **422 already on break** / validation |
+| `POST /user-breaks/end` | Bearer | — | `break: UserBreakItem` | 401, **422 no active break** |
+
+* `UserBreakReasonItem` = `value* ("tea_break"), label* ("Tea Break"), max_duration_minutes (int, nullable)`.
+  Reasons come from server `constants.user_break_reasons` (same list as the web break modal) — never hardcode them.
+* `UserBreakItem` = `id* (int), break_reason* (string), break_reason_label (string), start_time* (date-time),
+  end_time (date-time, nullable), is_active* (bool)`.
+* Errors use the common `ApiErrorResponse` envelope (§2). Same server rules as web `POST /user-breaks/start|end`.
+
+## 4. Gap Register — Harness Needs vs. Swagger (status as of 2026-12-23)
 
 | ID | Needed by | Requirement | Swagger status |
 | :--- | :--- | :--- | :--- |
@@ -109,7 +141,7 @@ Server rules: follow-up must be **10:00–19:00** and ≤ status `max_followup_d
 | G-10 | Pass 2.1 | Enum values for `cost_given_to_lead`, `is_kd_case`, `potential`, `is_interested`, `appointment_status`; KPI definitions of **Onboarded** and **High-Value** in CRM terms (grade / `potential` / `expected_patient_budget`). The disposition UI uses CRM grades directly (decided) | Missing (enums + KPI definitions) |
 | G-11 | Pass 2.2 | Recording upload `POST /calls/{id}/recording` with `safe_to_delete_local`, and admin `DELETE` | Missing |
 | G-12 | Pass 3.x | Scheduler queue CRUD (`/scheduler/queue`) — backlog + missed incoming + requested callbacks | Missing |
-| G-13 | Pass 4.x | `PUT /agents/status`, `GET /agents/live-status`, WebSocket (`PING/PONG`, `AGENT_STATUS_*`, `QUEUE_SYNC_REQUIRED`, `ERROR`) | Missing |
+| G-13 | Pass 4.x | `PUT /agents/status`, `GET /agents/live-status`, WebSocket (`PING/PONG`, `AGENT_STATUS_*`, `QUEUE_SYNC_REQUIRED`, `ERROR`) | **Partial (2026-12-23):** own status `GET/PUT /agent/status` + REST `POST /agent/heartbeat` are live (§3.4; singular `agent`, untyped responses). Still missing: `GET /agents/live-status` (team board), `active_lead_id` / `battery_percent` fields, typed responses, and the WebSocket (server uses Laravel Reverb — URL, channel and auth still unknown) |
 | G-14 | Pass 5.x | `GET /performance/me`, `GET /performance/team` (incl. teams list for selector) | Missing |
 | G-15 | Pass 6.1 | QA: list/filter calls with recordings (date / agent / team / lead source / direction / call type / evaluated) and authenticated playback `file_url` | Missing |
 | G-16 | Pass 0.2 | Logout semantics for presence (`OFFLINE`) and FCM token | Not required now (no FCM — decision 2026-12-15) |
@@ -119,5 +151,7 @@ Server rules: follow-up must be **10:00–19:00** and ≤ status `max_followup_d
 | G-20 | Pass 5.1–5.3 | Inbound KPIs on `/performance/*` and reports `GET /reports/inbound`, `/reports/missed-calls`, `/reports/lead-outcomes` (calls → appointments → walk-ins → conversions → revenue) (B8, B11) | Missing (added 2026-12-16) |
 | G-21 | Pass 5.1 / 6.1 | **QA evaluation scorecards**: active scorecard, create evaluation, list, agent acknowledge / dispute; QA role permissions (B12) | Missing (added 2026-12-16) |
 | G-22 | CRM web | Data export CSV / XLSX (`POST /exports`, `GET /exports/{id}`) — **not consumed by the Android app** (B13) | Missing (added 2026-12-16) |
+| G-23 | Pass 4.2 | **Presence vocabulary:** server `status` is `idle \| ringing \| on_call \| wrap_up \| offline` (free string, no enum); harness FSM is `ONLINE \| IDLE \| ON_CALL \| OFFLINE`. Need: an `enum` in Swagger, the mapping (is "ONLINE" = `idle`? when to send `ringing` / `wrap_up`?), allowed `meta` keys, and the server offline timeout for missed heartbeats | Needs confirmation (added 2026-12-23) |
+| G-24 | Product | **Agent breaks** (`/user-breaks/*`, §3.5) are live but no Pass covers them yet. Decide: which Pass owns the break UI, how a break maps to presence (pause auto-dial? status?), and whether `max_duration_minutes` triggers a local reminder | Needs product decision (added 2026-12-23) |
 
 When a gap closes: update its row, update the harness coverage matrix (`harness.md` §3), and re-snapshot the Swagger.

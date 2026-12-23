@@ -29,6 +29,8 @@ android {
       versionNameSuffix = "-stg"
       buildConfigField("String", "BASE_URL", "\"https://staging.akclinics.com/api/v1/\"")
       buildConfigField("String", "WS_URL", "\"\"")
+      // Swagger JSON for debug tooling / docs only; never fetched by the app at runtime.
+      buildConfigField("String", "SWAGGER_URL", "\"https://staging.akclinics.com/docs?api-docs.json\"")
       buildConfigField("String", "ENVIRONMENT_LABEL", "\"STG\"")
       manifestPlaceholders["appLabel"] = "AK Dialer STG"
     }
@@ -36,6 +38,7 @@ android {
       dimension = "environment"
       buildConfigField("String", "BASE_URL", "\"\"")
       buildConfigField("String", "WS_URL", "\"\"")
+      buildConfigField("String", "SWAGGER_URL", "\"\"")
       buildConfigField("String", "ENVIRONMENT_LABEL", "\"PROD\"")
       manifestPlaceholders["appLabel"] = "AK Clinics Dialer"
     }
